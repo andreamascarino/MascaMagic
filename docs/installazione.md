@@ -6,7 +6,7 @@ il contrassegno di quarantena, che viene messo a tutto ciò che arriva da browse
 
 ## Passi
 
-1. Scaricare `MascaScan-dmg.zip` dall'ultima esecuzione riuscita del workflow **Release** e aprirlo: dentro c'è `MascaScan.dmg`.
+1. Scaricare `MascaScan.dmg` dalla [pagina delle release](https://github.com/andreamascarino/mascascan/releases/latest).
 2. Aprire `MascaScan.dmg` e trascinare **MascaScan** sulla cartella **Applicazioni**.
 3. Aprire il Terminale e incollare questa riga, che toglie la quarantena all'app copiata:
 
@@ -29,9 +29,9 @@ Da macOS 15 il vecchio trucco «clic destro → Apri» non funziona più.
 - **«MascaScan è danneggiata e non può essere aperta»**: è ancora la quarantena. Ripetere il passo 3.
 - **Nessuno scanner nell'elenco**: controllare in **Impostazioni di Sistema → Privacy e sicurezza → Rete locale**
   che MascaScan sia attiva; Mac e scanner devono essere sulla stessa rete (stesso Wi-Fi o stesso router);
-  lo scanner deve essere acceso e non in sospensione profonda. Poi premere il pulsante di aggiornamento dell'elenco.
-- **Lo scanner compare ma la scansione fallisce**: attivare la modalità diagnostica dell'app, ripetere la scansione
-  e conservare il file di registro; oppure usare lo strumento `mascascan-diag` nella cartella `Strumenti` del DMG
+  lo scanner deve essere acceso e non in sospensione profonda. Poi premere **Cerca di nuovo lo scanner** nella schermata d'inizio.
+- **Lo scanner compare ma la scansione fallisce**: attivare dal menu **Diagnostica → Modalità diagnostica**, ripetere la scansione
+  e conservare il file di registro (**Diagnostica → Mostra il registro nel Finder**); oppure usare lo strumento `mascascan-diag` nella cartella `Strumenti` del DMG
   (vedi [prova-escl.md](prova-escl.md)).
 - Sulle stampanti HP la scansione di rete si può disattivare dalla pagina web della stampante
   (**Rete → AirPrint** oppure **Impostazioni → Sicurezza → Impostazioni amministratore**): AirPrint/AirScan
