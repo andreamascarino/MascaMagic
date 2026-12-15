@@ -10,10 +10,11 @@ struct MascaScanApp: App {
         // Una sola finestra: la scoperta e lo stato della scansione sono unici.
         Window("MascaScan", id: "principale") {
             ContentView(model: model)
-                .frame(minWidth: 900, minHeight: 620)
+                .frame(minWidth: 1000, minHeight: 700)
+                .preferredColorScheme(.light)
                 .task { model.start() }
         }
-        .defaultSize(width: 1120, height: 780)
+        .defaultSize(width: 1180, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Nuovo documento") { model.clearPages() }

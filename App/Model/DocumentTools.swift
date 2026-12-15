@@ -1,0 +1,288 @@
+import AppKit
+import MascaScanCore
+import PDFKit
+import UniformTypeIdentifiers
+import Vision
+
+/// Errori delle conversioni, con messaggi pronti per l'utente.
+enum ConversionError: Error, LocalizedError, Sendable, Equatable {
+    case unsupported(String)
+    case unreadable(String)
+    case noText
+    case failed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .unsupported(name):
+            "Non so convertire «\(name)». Vanno bene foto, PDF, documenti Word, testi e pagine web salvate. "
+                + "Per gli altri file, aprili con il loro programma e scegli Archivio › Stampa › Salva come PDF."
+        case let .unreadable(name): "Non riesco a leggere «\(name)»."
+        case .noText: "In questo PDF non ho trovato testo da recuperare."
+        case let .failed(detail): "Conversione non riuscita: \(detail)"
+        }
+    }
+}
+
+/// Riconoscimento del testo stampato con Vision (italiano e inglese).
+enum TextRecognizer {
+    nonisolated static func text(in image: CGImage) -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["it-IT", "en-US"]
+        request.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            return ""
+        }
+        return (request.results ?? [])
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
+    }
+}
+
+/// Estrae il testo da un file salvato (PDF o immagine) per l'archivio della ricerca.
+enum TextExtractor {
+    struct Extracted: Sendable {
+        var text: String
+        var pageCount: Int
+    }
+
+    /// Sotto questa lunghezza il testo proprio di una pagina PDF non basta: si passa al riconoscimento.
+    static let minimumOwnText = 20
+
+    nonisolated static func extract(from url: URL, maxPages: Int = 20) -> Extracted {
+        if url.pathExtension.lowercased() == "pdf", let document = PDFDocument(url: url) {
+            var parts: [String] = []
+            for index in 0..<min(document.pageCount, maxPages) {
+                guard let page = document.page(at: index) else { continue }
+                parts.append(text(of: page))
+            }
+            return Extracted(text: parts.joined(separator: "\n"), pageCount: max(document.pageCount, 1))
+        }
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            return Extracted(text: TextRecognizer.text(in: image), pageCount: 1)
+        }
+        return Extracted(text: "", pageCount: 1)
+    }
+
+    /// Testo di una pagina: quello del PDF se c'è, altrimenti quello riconosciuto dall'immagine.
+    nonisolated static func text(of page: PDFPage) -> String {
+        let own = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if own.count >= minimumOwnText { return own }
+        guard let image = image(of: page) else { return own }
+        let recognized = TextRecognizer.text(in: image)
+        return recognized.count > own.count ? recognized : own
+    }
+
+    /// Disegna la pagina su fondo bianco, con il lato lungo di `maxDimension` pixel.
+    nonisolated static func image(of page: PDFPage, maxDimension: CGFloat = 2200) -> CGImage? {
+        let bounds = page.bounds(for: .mediaBox)
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let scale = maxDimension / max(bounds.width, bounds.height)
+        let width = max(1, Int((bounds.width * scale).rounded()))
+        let height = max(1, Int((bounds.height * scale).rounded()))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        page.draw(with: .mediaBox, to: context)
+        return context.makeImage()
+    }
+}
+
+/// Conversioni: qualsiasi documento leggibile da macOS verso PDF, e da PDF a testo per Word.
+enum DocumentConverter {
+    /// A4 in punti tipografici.
+    static let pageSize = NSSize(width: 595, height: 842)
+    static let margin: CGFloat = 56
+
+    /// Tipi di documento di testo che macOS sa leggere da solo.
+    static var textDocumentTypes: [UTType] {
+        let byExtension = ["docx", "doc", "odt"].compactMap { UTType(filenameExtension: $0) }
+        return [.rtf, .rtfd, .plainText, .html, .webArchive] + byExtension
+    }
+
+    /// Tipi accettati per «Fai diventare PDF».
+    static var pdfSourceTypes: [UTType] { [.image, .pdf] + textDocumentTypes }
+
+    private static func contentType(of url: URL) -> UTType? {
+        UTType(filenameExtension: url.pathExtension.lowercased())
+    }
+
+    private static func isPageSource(_ url: URL) -> Bool {
+        guard let type = contentType(of: url) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .pdf)
+    }
+
+    // MARK: Verso PDF
+
+    /// Crea un PDF da uno o più file. Più foto o PDF insieme diventano un solo PDF, nell'ordine dato.
+    nonisolated static func makePDF(from sources: [URL], to destination: URL) async throws(ConversionError) {
+        guard let first = sources.first else { throw ConversionError.failed("nessun documento scelto.") }
+        if sources.allSatisfy(isPageSource) {
+            try mergePages(of: sources, to: destination)
+        } else if sources.count == 1, let type = contentType(of: first),
+                  textDocumentTypes.contains(where: { type.conforms(to: $0) }) {
+            try await printTextDocument(at: first, to: destination)
+        } else if sources.count > 1 {
+            throw ConversionError.failed("insieme si possono convertire solo foto e PDF. Scegli un documento alla volta.")
+        } else {
+            throw ConversionError.unsupported(first.lastPathComponent)
+        }
+    }
+
+    /// Foto e PDF: ogni foto diventa una pagina A4, le pagine dei PDF si accodano così come sono.
+    nonisolated private static func mergePages(of sources: [URL], to destination: URL) throws(ConversionError) {
+        let output = PDFDocument()
+        for source in sources {
+            if contentType(of: source)?.conforms(to: .pdf) == true {
+                guard let document = PDFDocument(url: source) else {
+                    throw ConversionError.unreadable(source.lastPathComponent)
+                }
+                for index in 0..<document.pageCount {
+                    if let page = document.page(at: index)?.copy() as? PDFPage {
+                        output.insert(page, at: output.pageCount)
+                    }
+                }
+            } else {
+                guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, nil),
+                      let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil),
+                      let page = PDFPage(image: NSImage(cgImage: image, size: fittedSize(for: image))) else {
+                    throw ConversionError.unreadable(source.lastPathComponent)
+                }
+                output.insert(page, at: output.pageCount)
+            }
+        }
+        guard output.pageCount > 0, output.write(to: destination) else {
+            throw ConversionError.failed("non riesco a scrivere il PDF.")
+        }
+    }
+
+    /// Misura della pagina per una foto: il lato lungo coincide con quello dell'A4.
+    nonisolated private static func fittedSize(for image: CGImage) -> NSSize {
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        let scale = pageSize.height / max(width, height)
+        return NSSize(width: width * scale, height: height * scale)
+    }
+
+    /// Documenti di testo: macOS li legge, poi si impaginano in A4 come farebbe la stampa.
+    @MainActor
+    private static func printTextDocument(at source: URL, to destination: URL) throws(ConversionError) {
+        let text: NSAttributedString
+        do {
+            text = try NSAttributedString(url: source, options: [:], documentAttributes: nil)
+        } catch {
+            throw ConversionError.unreadable(source.lastPathComponent)
+        }
+        let info = NSPrintInfo()
+        info.paperSize = pageSize
+        info.topMargin = margin
+        info.bottomMargin = margin
+        info.leftMargin = margin
+        info.rightMargin = margin
+        info.horizontalPagination = .fit
+        info.verticalPagination = .automatic
+        info.isHorizontallyCentered = false
+        info.isVerticallyCentered = false
+        info.jobDisposition = .save
+        info.dictionary().setObject(destination, forKey: NSPrintInfo.AttributeKey.jobSavingURL.rawValue as NSString)
+
+        let width = pageSize.width - margin * 2
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: pageSize.height - margin * 2))
+        // Aspetto chiaro fisso: con il Mac in modalità scura il testo senza colore uscirebbe bianco.
+        view.appearance = NSAppearance(named: .aqua)
+        view.drawsBackground = false
+        view.isVerticallyResizable = true
+        view.isHorizontallyResizable = false
+        view.textStorage?.setAttributedString(text)
+        if let container = view.textContainer {
+            view.layoutManager?.ensureLayout(for: container)
+        }
+        view.sizeToFit()
+
+        let operation = NSPrintOperation(view: view, printInfo: info)
+        operation.showsPrintPanel = false
+        operation.showsProgressPanel = false
+        guard operation.run(), FileManager.default.fileExists(atPath: destination.path) else {
+            throw ConversionError.failed("non riesco a impaginare «\(source.lastPathComponent)».")
+        }
+    }
+
+    // MARK: Da PDF a Word
+
+    /// Recupera il testo del PDF (riconoscendolo dalle immagini se è una scansione) e lo scrive in un .docx.
+    /// Si conserva il testo, non l'impaginazione.
+    nonisolated static func makeWord(from source: URL, to destination: URL) async throws(ConversionError) {
+        guard let document = PDFDocument(url: source), !document.isLocked else {
+            throw ConversionError.unreadable(source.lastPathComponent)
+        }
+        let font = NSFont(name: "Helvetica", size: 12) ?? NSFont.systemFont(ofSize: 12)
+        let result = NSMutableAttributedString()
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let text = TextReflow.paragraphs(from: TextExtractor.text(of: page))
+            guard !text.isEmpty else { continue }
+            if result.length > 0 { result.append(NSAttributedString(string: "\n\n", attributes: [.font: font])) }
+            result.append(NSAttributedString(string: text, attributes: [.font: font]))
+        }
+        guard result.length > 0 else { throw ConversionError.noText }
+        do {
+            let data = try result.data(
+                from: NSRange(location: 0, length: result.length),
+                documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML]
+            )
+            try data.write(to: destination, options: .atomic)
+        } catch {
+            throw ConversionError.failed(error.localizedDescription)
+        }
+    }
+}
+
+/// Archivio dei documenti salvati dall'app, usato dalla ricerca.
+final class DocumentLibrary: Sendable {
+    let index: DocumentIndex
+
+    init() {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MascaScan", isDirectory: true)
+        index = DocumentIndex(fileURL: folder.appendingPathComponent("documenti.json"))
+    }
+
+    /// Legge il testo dei file appena salvati e li aggiunge all'archivio. Gira fuori dal main actor.
+    nonisolated func register(_ files: [URL], origin: DocumentRecord.Origin) async {
+        for file in files {
+            let extracted = TextExtractor.extract(from: file)
+            let record = DocumentRecord(
+                path: file.path,
+                title: file.deletingPathExtension().lastPathComponent,
+                date: Date(),
+                pageCount: extracted.pageCount,
+                origin: origin,
+                text: extracted.text
+            )
+            try? await index.add(record)
+        }
+    }
+
+    /// Cerca tra i documenti che esistono ancora; quelli spostati o cancellati escono dall'archivio.
+    nonisolated func search(_ query: String, since: Date?) async -> [DocumentRecord] {
+        let all = await index.all()
+        let missing = Set(all.filter { !FileManager.default.fileExists(atPath: $0.path) }.map(\.path))
+        if !missing.isEmpty { try? await index.remove(paths: missing) }
+        return DocumentSearch.search(all.filter { !missing.contains($0.path) }, query: query, since: since)
+    }
+}
