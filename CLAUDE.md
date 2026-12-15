@@ -73,8 +73,9 @@ project.yml                  XcodeGen
 ## Interfaccia: scelte da ricordare
 - Utente finale poco pratico di computer: tasti alti almeno 48 punti, testo da 16 in su, aspetto chiaro fisso (`preferredColorScheme(.light)`), corallo `Theme.coral` solo per l'azione principale.
 - La schermata di scansione conserva l'impianto di sempre (anteprima, colonna opzioni, barra in basso): cambiano solo misure e stile.
+- Barra in basso della scansione: i tasti non si spostano mai. Stato e avanzamento stanno in una riga sopra i tasti; «Annulla» prende il posto di «Scansiona». Le opzioni si aprono dentro il riquadro (niente menu di sistema, che ad Andrea stonano).
 - Miniature: clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
-- Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt). Excel non è supportato. Da PDF a Word: solo testo (PDFKit, poi Vision se la pagina è un'immagine), scritto in docx da `NSAttributedString`.
+- Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt). Excel non è supportato. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
 - Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaScan/documenti.json`.
 - Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.
 

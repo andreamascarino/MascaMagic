@@ -18,11 +18,13 @@ enum Theme {
 struct BigButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
     var kind: Kind = .secondary
-    var height: CGFloat = 60
-    var fontSize: CGFloat = 21
+    var height: CGFloat = 52
+    var fontSize: CGFloat = 18
+    /// Larghezza minima: serve a tenere fermi i tasti quando cambia l'etichetta.
+    var minWidth: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
-        BigButtonBody(configuration: configuration, kind: kind, height: height, fontSize: fontSize)
+        BigButtonBody(configuration: configuration, kind: kind, height: height, fontSize: fontSize, minWidth: minWidth)
     }
 }
 
@@ -31,6 +33,7 @@ private struct BigButtonBody: View {
     let kind: BigButtonStyle.Kind
     let height: CGFloat
     let fontSize: CGFloat
+    let minWidth: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -39,8 +42,8 @@ private struct BigButtonBody: View {
             .font(.system(size: fontSize, weight: .bold))
             .foregroundStyle(kind == .primary ? Color.white : Theme.ink)
             .lineLimit(1)
-            .padding(.horizontal, 26)
-            .frame(height: height)
+            .padding(.horizontal, 20)
+            .frame(minWidth: minWidth, minHeight: height, maxHeight: height)
             .background(shape.fill(kind == .primary ? Theme.coral : Color.white))
             .overlay(shape.strokeBorder(kind == .primary ? Color.clear : Theme.lineStrong, lineWidth: 2))
             .contentShape(shape)
@@ -59,8 +62,8 @@ struct BigLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: systemImage).imageScale(.large)
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
             Text(title)
         }
     }
@@ -77,7 +80,7 @@ struct BackButton: View {
                 Text("Inizio")
             }
         }
-        .buttonStyle(BigButtonStyle(height: 52, fontSize: 18))
+        .buttonStyle(BigButtonStyle(height: 48, fontSize: 17))
         .keyboardShortcut(.cancelAction)
         .help("Torna alla schermata iniziale")
     }

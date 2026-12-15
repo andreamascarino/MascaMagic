@@ -224,20 +224,20 @@ enum DocumentConverter {
 
     // MARK: Da PDF a Word
 
-    /// Recupera il testo del PDF (riconoscendolo dalle immagini se è una scansione) e lo scrive in un .docx.
-    /// Si conserva il testo, non l'impaginazione.
+    /// Recupera il testo del PDF e lo scrive in un .docx. Dalle pagine con testo vero conserva grassetti,
+    /// corsivi, dimensioni dei caratteri e a capo; dalle pagine scansionate recupera solo il testo.
+    /// Immagini, tabelle, colonne e colori non si conservano.
     nonisolated static func makeWord(from source: URL, to destination: URL) async throws(ConversionError) {
         guard let document = PDFDocument(url: source), !document.isLocked else {
             throw ConversionError.unreadable(source.lastPathComponent)
         }
-        let font = NSFont(name: "Helvetica", size: 12) ?? NSFont.systemFont(ofSize: 12)
         let result = NSMutableAttributedString()
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
-            let text = TextReflow.paragraphs(from: TextExtractor.text(of: page))
-            guard !text.isEmpty else { continue }
-            if result.length > 0 { result.append(NSAttributedString(string: "\n\n", attributes: [.font: font])) }
-            result.append(NSAttributedString(string: text, attributes: [.font: font]))
+            let text = wordText(of: page)
+            guard text.length > 0 else { continue }
+            if result.length > 0 { result.append(plain("\n\n")) }
+            result.append(text)
         }
         guard result.length > 0 else { throw ConversionError.noText }
         do {
@@ -249,6 +249,102 @@ enum DocumentConverter {
         } catch {
             throw ConversionError.failed(error.localizedDescription)
         }
+    }
+
+    static let baseFontSize: CGFloat = 12
+
+    /// Carattere per Word: Helvetica nelle quattro varianti, presente su ogni Mac e sostituito bene da Word.
+    nonisolated private static func wordFont(size: CGFloat, bold: Bool, italic: Bool) -> NSFont {
+        let name = switch (bold, italic) {
+        case (true, true): "Helvetica-BoldOblique"
+        case (true, false): "Helvetica-Bold"
+        case (false, true): "Helvetica-Oblique"
+        case (false, false): "Helvetica"
+        }
+        return NSFont(name: name, size: size) ?? NSFont.systemFont(ofSize: size)
+    }
+
+    nonisolated private static func plain(_ string: String) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: [.font: wordFont(size: baseFontSize, bold: false, italic: false)])
+    }
+
+    nonisolated private static func isBold(_ font: NSFont) -> Bool {
+        if font.fontDescriptor.symbolicTraits.contains(.bold) { return true }
+        let name = font.fontName.lowercased()
+        return ["bold", "black", "heavy"].contains { name.contains($0) }
+    }
+
+    nonisolated private static func isItalic(_ font: NSFont) -> Bool {
+        if font.fontDescriptor.symbolicTraits.contains(.italic) { return true }
+        let name = font.fontName.lowercased()
+        return name.contains("italic") || name.contains("oblique")
+    }
+
+    /// Testo di una pagina pronto per Word: formattato se il PDF ha testo vero, semplice se va riconosciuto.
+    nonisolated private static func wordText(of page: PDFPage) -> NSAttributedString {
+        if let rich = page.attributedString,
+           rich.string.trimmingCharacters(in: .whitespacesAndNewlines).count >= TextExtractor.minimumOwnText {
+            return formatted(rich)
+        }
+        return plain(TextReflow.paragraphs(from: TextExtractor.text(of: page)))
+    }
+
+    /// Ricompone i paragrafi tenendo per ogni pezzo grassetto, corsivo e dimensione del carattere.
+    /// Prima di un'etichetta in grassetto che segue testo normale lascia una riga vuota, come nell'originale.
+    nonisolated private static func formatted(_ source: NSAttributedString) -> NSAttributedString {
+        let whole = source.string as NSString
+        let blanks = CharacterSet.whitespacesAndNewlines
+        var ranges: [NSRange] = []
+        var location = 0
+        while location < whole.length {
+            let line = whole.lineRange(for: NSRange(location: location, length: 0))
+            var start = line.location
+            var end = NSMaxRange(line)
+            while start < end, let scalar = Unicode.Scalar(whole.character(at: start)), blanks.contains(scalar) { start += 1 }
+            while end > start, let scalar = Unicode.Scalar(whole.character(at: end - 1)), blanks.contains(scalar) { end -= 1 }
+            ranges.append(NSRange(location: start, length: end - start))
+            location = NSMaxRange(line)
+        }
+        let plan = TextReflow.plan(for: ranges.map { whole.substring(with: $0) })
+
+        let result = NSMutableAttributedString()
+        var previousStartedBold = false
+        for (range, join) in zip(ranges, plan) {
+            if join == .skip { continue }
+            let piece = NSMutableAttributedString(attributedString: source.attributedSubstring(from: range))
+            let full = NSRange(location: 0, length: piece.length)
+            var runs: [(range: NSRange, font: NSFont)] = []
+            piece.enumerateAttribute(.font, in: full, options: []) { value, runRange, _ in
+                let original = value as? NSFont
+                let size = min(max(original?.pointSize ?? baseFontSize, 7), 48)
+                let font = wordFont(
+                    size: size,
+                    bold: original.map(isBold) ?? false,
+                    italic: original.map(isItalic) ?? false
+                )
+                runs.append((runRange, font))
+            }
+            for run in runs { piece.setAttributes([.font: run.font], range: run.range) }
+            let startsBold = runs.first.map { isBold($0.font) } ?? false
+
+            switch join {
+            case .skip:
+                break
+            case .start:
+                if result.length > 0 {
+                    result.append(plain(startsBold && !previousStartedBold ? "\n\n" : "\n"))
+                }
+                previousStartedBold = startsBold
+                result.append(piece)
+            case .joinWithSpace:
+                result.append(NSAttributedString(string: " ", attributes: [.font: runs.first?.font ?? wordFont(size: baseFontSize, bold: false, italic: false)]))
+                result.append(piece)
+            case .joinDroppingHyphen:
+                if result.length > 0 { result.deleteCharacters(in: NSRange(location: result.length - 1, length: 1)) }
+                result.append(piece)
+            }
+        }
+        return result
     }
 }
 

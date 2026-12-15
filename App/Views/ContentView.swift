@@ -58,68 +58,81 @@ struct ScanView: View {
     }
 }
 
-/// Barra in basso: Inizio, stato, indicatore diagnostico, Scansiona, Annulla, Salva e Salva e invia.
+/// Barra in basso. Sopra, una riga per lo stato e l'avanzamento, di solito quasi vuota;
+/// sotto, i tasti, che restano fermi e della stessa larghezza qualunque cosa succeda.
 struct BottomBar: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(spacing: 16) {
-            BackButton { model.screen = .home }
-                .disabled(model.isBusy)
+        VStack(alignment: .leading, spacing: 10) {
+            statusRow
+                .frame(height: 24)
+            HStack(spacing: 14) {
+                BackButton { model.screen = .home }
+                    .disabled(model.isBusy)
+                Spacer(minLength: 8)
+                if model.isScanning {
+                    // «Annulla» prende il posto di «Scansiona»: gli altri tasti non si muovono.
+                    Button { model.cancelScan() } label: { BigLabel("Annulla", systemImage: "xmark") }
+                        .buttonStyle(BigButtonStyle(minWidth: 170))
+                } else {
+                    Button { model.scan() } label: { BigLabel("Scansiona", systemImage: "scanner") }
+                        .buttonStyle(BigButtonStyle(kind: model.pages.isEmpty ? .primary : .secondary, minWidth: 170))
+                        .disabled(!model.canScan)
+                }
+                Button { model.save() } label: { BigLabel("Salva", systemImage: "square.and.arrow.down") }
+                    .buttonStyle(BigButtonStyle(kind: model.pages.isEmpty ? .secondary : .primary, minWidth: 130))
+                    .disabled(!model.canSave)
+                    .help("Salva le pagine selezionate in una cartella a scelta.")
+                Button { model.saveAndSend() } label: { BigLabel("Salva e invia", systemImage: "envelope") }
+                    .buttonStyle(BigButtonStyle(minWidth: 190))
+                    .disabled(!model.canSave)
+                    .help("Salva le pagine selezionate e apre una nuova email con il file già allegato.")
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .background(Color.white)
+    }
+
+    /// Stato, avanzamento e avvisi: tutto ciò che cambia mentre si lavora sta qui, non tra i tasti.
+    private var statusRow: some View {
+        HStack(spacing: 12) {
             if model.isBusy {
                 if let progress = model.progress, model.isScanning {
-                    ProgressView(value: progress).frame(width: 120)
+                    ProgressView(value: progress).frame(width: 180)
                 } else {
                     ProgressView().controlSize(.small)
                 }
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.statusMessage)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let summary = model.pagesSummary, !model.isBusy {
-                    Text(summary).lineLimit(1)
-                }
-                if model.isDiagnosticsOn {
-                    Button {
-                        model.revealDiagnosticLog()
-                    } label: {
-                        Label("Diagnostica attiva", systemImage: "record.circle")
-                            .foregroundStyle(Theme.coral)
-                    }
-                    .buttonStyle(.plain)
-                    .help("La modalità diagnostica registra lo scambio con lo scanner. Clic per vedere il file.")
-                }
-                if model.isDemo {
-                    Text("Modalità dimostrativa")
-                        .font(.caption)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.yellow.opacity(0.3), in: Capsule())
-                }
+            Text(model.statusMessage)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let summary = model.pagesSummary, !model.isBusy {
+                Text("·").accessibilityHidden(true)
+                Text(summary).lineLimit(1)
             }
-            .font(.system(size: 16))
-            .foregroundStyle(Theme.inkSoft)
-            .padding(.leading, 4)
-            Spacer(minLength: 8)
-            if model.isScanning {
-                Button("Annulla") { model.cancelScan() }
-                    .buttonStyle(BigButtonStyle())
+            if model.isDiagnosticsOn {
+                Button {
+                    model.revealDiagnosticLog()
+                } label: {
+                    Label("Diagnostica attiva", systemImage: "record.circle")
+                        .foregroundStyle(Theme.coral)
+                }
+                .buttonStyle(.plain)
+                .help("La modalità diagnostica registra lo scambio con lo scanner. Clic per vedere il file.")
             }
-            Button { model.scan() } label: { BigLabel("Scansiona", systemImage: "scanner") }
-                .buttonStyle(BigButtonStyle(kind: model.pages.isEmpty ? .primary : .secondary))
-                .disabled(!model.canScan)
-            Button { model.save() } label: { BigLabel("Salva", systemImage: "square.and.arrow.down") }
-                .buttonStyle(BigButtonStyle(kind: model.pages.isEmpty ? .secondary : .primary))
-                .disabled(!model.canSave)
-                .help("Salva le pagine selezionate in una cartella a scelta.")
-            Button { model.saveAndSend() } label: { BigLabel("Salva e invia", systemImage: "envelope") }
-                .buttonStyle(BigButtonStyle())
-                .disabled(!model.canSave)
-                .help("Salva le pagine selezionate e apre una nuova email con il file già allegato.")
+            if model.isDemo {
+                Text("Modalità dimostrativa")
+                    .font(.caption)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.yellow.opacity(0.3), in: Capsule())
+            }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 28)
-        .frame(height: 100)
-        .background(Color.white)
+        .font(.system(size: 16))
+        .foregroundStyle(Theme.inkSoft)
     }
 }

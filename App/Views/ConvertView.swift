@@ -68,7 +68,7 @@ struct ConvertView: View {
                     .font(.system(size: 30, weight: .bold))
                 Text("oppure").font(.system(size: 18)).foregroundStyle(Theme.inkSoft)
                 Button(convert.mode == .toPDF ? "Scegli un documento…" : "Scegli un PDF…") { convert.choose() }
-                    .buttonStyle(BigButtonStyle(kind: .primary, height: 76, fontSize: 26))
+                    .buttonStyle(BigButtonStyle(kind: .primary, height: 68, fontSize: 23))
             case let .working(message):
                 ProgressView().controlSize(.large)
                 Text(message).font(.system(size: 24, weight: .semibold))
@@ -82,11 +82,11 @@ struct ConvertView: View {
                     Button { convert.save(thenMail: false) } label: {
                         BigLabel("Salva", systemImage: "square.and.arrow.down")
                     }
-                    .buttonStyle(BigButtonStyle(kind: .primary, height: 68, fontSize: 23))
+                    .buttonStyle(BigButtonStyle(kind: .primary, height: 60, fontSize: 20))
                     Button { convert.save(thenMail: true) } label: {
                         BigLabel("Salva e invia", systemImage: "envelope")
                     }
-                    .buttonStyle(BigButtonStyle(height: 68, fontSize: 23))
+                    .buttonStyle(BigButtonStyle(height: 60, fontSize: 20))
                 }
                 Button("Scegli un altro documento") { convert.reset() }
                     .buttonStyle(BigButtonStyle(height: 48, fontSize: 17))
@@ -99,11 +99,11 @@ struct ConvertView: View {
                     .multilineTextAlignment(.center)
                 HStack(spacing: 16) {
                     Button("Converti un altro documento") { convert.reset() }
-                        .buttonStyle(BigButtonStyle(kind: .primary, height: 68, fontSize: 21))
+                        .buttonStyle(BigButtonStyle(kind: .primary, height: 60, fontSize: 20))
                     Button { convert.revealSaved() } label: {
                         BigLabel("Fammi vedere dov'è", systemImage: "folder")
                     }
-                    .buttonStyle(BigButtonStyle(height: 68, fontSize: 21))
+                    .buttonStyle(BigButtonStyle(height: 60, fontSize: 20))
                 }
             }
         }

@@ -115,6 +115,19 @@ struct TextReflowTests {
             == "Una riga piena che termina con una parola spezzata dal margine della pagina stampata qui fine.")
     }
 
+    @Test("Il piano dice riga per riga come ricomporre")
+    func piano() {
+        let lines = [
+            "Una riga piena che termina con una parola spez-",
+            "zata dal margine della pagina stampata qui",
+            "fine.",
+            "",
+            "Titolo",
+        ]
+        #expect(TextReflow.plan(for: lines) == [.start, .joinDroppingHyphen, .joinWithSpace, .skip, .start])
+        #expect(TextReflow.plan(for: ["Voce uno", "Voce due"]) == [.start, .start])
+    }
+
     @Test("Le righe vuote separano i paragrafi e il testo vuoto resta vuoto")
     func righeVuote() {
         #expect(TextReflow.paragraphs(from: "Titolo\n\n\nVoce uno\r\nVoce due") == "Titolo\nVoce uno\nVoce due")
