@@ -17,7 +17,8 @@ Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.
 
 ## Struttura
 ```
-App/                         app SwiftUI (AppModel, Views)
+App/                         app SwiftUI: inizio a tre tasti (HomeView), ScanView, ConvertView, SearchView; stile in Views/Theme.swift
+  Model/                     AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), MailComposer
 Packages/MascaScanCore/      logica e test
   Sources/MascaScanCore/
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
@@ -27,6 +28,7 @@ Packages/MascaScanCore/      logica e test
     ESCL/                    ESCLCapabilities, ESCLStatus, ESCLScanRequest, ESCLClient, ESCLScanEngine, ESCLDiscovery, BonjourESCLBrowser
     ImageCapture/            ImageCaptureScanEngine (solo macOS), ImageCaptureMapping (logica pura)
     Settings/                ScanPreferences
+    Library/                 DocumentIndex (archivio JSON dei documenti salvati, ricerca), TextReflow (testo dei PDF in paragrafi)
     Discovery/               UnifiedDiscovery (unione per physicalKey e alias, priorità, ripiego automatico)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
@@ -67,6 +69,15 @@ project.yml                  XcodeGen
 - TLS verso lo scanner: qualsiasi certificato è accettato e la versione minima è TLS 1.0 (dispositivo della rete locale scelto dall'utente, nessuna credenziale inviata).
 - Ripiego automatico in `UnifiedDiscovery.scan(_:settings:)`: passa al collegamento successivo solo per `.unreachable`, `.timeout`, `.protocolViolation`, `.unsupportedSetting`, `.deviceNotFound`, `.noEngineAvailable`, `.io`, e solo se non è ancora arrivata una pagina.
 - ImageCaptureCore non si può esercitare in CI: la CI ne garantisce solo la compilazione.
+
+## Interfaccia: scelte da ricordare
+- Utente finale poco pratico di computer: tasti alti almeno 48 punti, testo da 16 in su, aspetto chiaro fisso (`preferredColorScheme(.light)`), corallo `Theme.coral` solo per l'azione principale.
+- La schermata di scansione conserva l'impianto di sempre (anteprima, colonna opzioni, barra in basso): cambiano solo misure e stile.
+- Barra in basso della scansione: i tasti non si spostano mai. Stato e avanzamento stanno in una riga sopra i tasti; «Annulla» prende il posto di «Scansiona». Le opzioni si aprono dentro il riquadro (niente menu di sistema, che ad Andrea stonano).
+- Miniature: clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
+- Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt). Excel non è supportato. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
+- Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaScan/documenti.json`.
+- Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.
 
 ## Vincoli di ambiente
 - Le sessioni girano su Linux in cloud: non compilano SwiftUI e non raggiungono gli scanner.

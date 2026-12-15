@@ -31,6 +31,15 @@ Vincolo: l'app verrà installata su un Mac Apple Silicon con una HP Envy di mode
 - ✅ `mascascan-diag` esteso a eSCL, blocco di prova in `docs/prova-escl.md`, guida in `docs/installazione.md`.
 - ⏳ Verifica dal vero sulla HP Envy: possibile solo dopo l'installazione. Restano ipotesi l'ordine degli elementi di `ScanSettings` accettato dal firmware, le misure reali del piano, i tempi delle risposte 503 e tutto il motore ImageCaptureCore, che nessun test automatico può esercitare.
 
+## Interfaccia a tasti grandi 🔄
+Tavola approvata da Andrea il 15/12/2026.
+- ✅ Schermata iniziale con tre tasti: Scansiona, Converti, Cerca.
+- ✅ Scansione con lo stesso impianto, tasti e righe più grandi, aspetto chiaro.
+- ✅ Miniature con spunta (più pagine in un solo PDF), × grande per eliminare, pulizia delle pagine salvate.
+- ✅ Converti: documenti e foto verso PDF; da PDF a testo per Word (solo testo, non impaginazione).
+- ✅ Cerca tra i documenti salvati dall'app, per nome e per testo contenuto.
+- ⏳ Prova di Andrea sul Mac: resa dei menu delle opzioni, conversioni con documenti veri, riconoscimento del testo.
+
 ## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳
 - Verifica dal vero del motore ImageCaptureCore (USB e driver ICA).
 - ADF fronte-retro su eSCL.

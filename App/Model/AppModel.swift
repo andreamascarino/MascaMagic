@@ -31,7 +31,12 @@ final class AppModel {
     private(set) var pages: [ScannedPage] = []
     /// Anteprime già convertite nel modo colore scelto e ridotte per lo schermo.
     private(set) var previews: [ScannedPage.ID: CGImage] = [:]
+    /// Pagina mostrata in grande nell'anteprima.
     var selectedPageID: ScannedPage.ID?
+    /// Pagine con la spunta: sono quelle che finiscono nel file al salvataggio. Le nuove arrivano spuntate.
+    private(set) var checkedPageIDs: Set<ScannedPage.ID> = []
+    /// Schermata mostrata nella finestra.
+    var screen: AppScreen = .home
 
     // MARK: Stato
 
@@ -45,6 +50,13 @@ final class AppModel {
     /// File dell'ultimo «Salva e invia», da mostrare nel Finder se l'email non parte.
     private(set) var lastSentFiles: [URL] = []
     private let mailComposer = MailComposer()
+
+    // MARK: Altre schermate
+
+    /// Archivio dei documenti salvati, usato dalla ricerca.
+    let library: DocumentLibrary
+    /// Stato della schermata Converti.
+    let convert: ConvertModel
 
     // MARK: Diagnostica
 
@@ -64,8 +76,6 @@ final class AppModel {
     private var scanTask: Task<Void, Never>?
     /// L'utente ha scelto uno scanner in questa sessione: la selezione automatica non lo cambia più.
     private var userChoseEntry = false
-    /// Dopo un salvataggio riuscito la scansione successiva apre un documento nuovo.
-    private var nextScanStartsNewDocument = false
     /// Si incrementa a ogni cambio di modo colore, per scartare le anteprime calcolate col modo vecchio.
     private var previewGeneration = 0
 
@@ -79,6 +89,9 @@ final class AppModel {
         self.preferences = preferences
         self.searchTimeout = searchTimeout
         self.isDemo = launch.demo
+        let library = DocumentLibrary()
+        self.library = library
+        self.convert = ConvertModel(library: library)
         self.settings = preferences.loadSettings()
         self.discovery = UnifiedDiscovery(engines: Self.engines(launch: launch, diagnostics: diagnostics))
         if launch.diagnostics {
@@ -120,12 +133,24 @@ final class AppModel {
     var selectedEntry: ScannerEntry? { entries.first { $0.id == selectedEntryID } }
     var isBusy: Bool { isScanning || isSaving }
     var canScan: Bool { selectedEntry != nil && !isBusy }
-    var canSave: Bool { !pages.isEmpty && !isBusy }
+    var canSave: Bool { !checkedPages.isEmpty && !isBusy }
+    /// Pagine spuntate, nell'ordine del documento.
+    var checkedPages: [ScannedPage] { pages.filter { checkedPageIDs.contains($0.id) } }
+    var allPagesChecked: Bool { !pages.isEmpty && checkedPageIDs.count == pages.count }
+
+    /// Riga di riepilogo per la barra in basso: quante pagine ci sono e quante verranno salvate.
+    var pagesSummary: String? {
+        guard !pages.isEmpty else { return nil }
+        let total = pages.count == 1 ? "1 pagina" : "\(pages.count) pagine"
+        let checked = checkedPages.count
+        if checked == pages.count { return pages.count == 1 ? total : "\(total), tutte selezionate" }
+        return checked == 1 ? "\(total), 1 selezionata" : "\(total), \(checked) selezionate"
+    }
     var canClear: Bool { !pages.isEmpty && !isBusy }
 
     /// Come verranno scritti i file, per il pannello di salvataggio.
     var saveDescription: String? {
-        let count = pages.count
+        let count = checkedPages.count
         guard count > 1 else { return nil }
         switch settings.outputFormat {
         case .jpeg:
@@ -231,8 +256,6 @@ final class AppModel {
 
     func scan() {
         guard let entry = selectedEntry, canScan else { return }
-        if nextScanStartsNewDocument { clearPages() }
-        nextScanStartsNewDocument = false
         isScanning = true
         progress = 0
         errorMessage = nil
@@ -288,6 +311,7 @@ final class AppModel {
 
     private func add(_ page: ScannedPage) {
         pages.append(page)
+        checkedPageIDs.insert(page.id)
         selectedPageID = page.id
         renderPreview(of: page)
     }
@@ -301,6 +325,7 @@ final class AppModel {
         guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages.remove(at: index)
         previews[id] = nil
+        checkedPageIDs.remove(id)
         if selectedPageID == id {
             selectedPageID = pages.isEmpty ? nil : pages[min(index, pages.count - 1)].id
         }
@@ -316,8 +341,30 @@ final class AppModel {
         guard !isBusy else { return }
         pages = []
         previews = [:]
+        checkedPageIDs = []
         selectedPageID = nil
         previewGeneration += 1
+    }
+
+    /// Mette o toglie la spunta a una pagina.
+    func toggleChecked(_ id: ScannedPage.ID) {
+        guard !isBusy else { return }
+        if checkedPageIDs.contains(id) { checkedPageIDs.remove(id) } else { checkedPageIDs.insert(id) }
+    }
+
+    /// Spunta tutte le pagine, oppure le toglie tutte se lo sono già.
+    func toggleAllChecked() {
+        guard !isBusy else { return }
+        checkedPageIDs = allPagesChecked ? [] : Set(pages.map(\.id))
+    }
+
+    /// Dopo un salvataggio riuscito le pagine salvate spariscono: la scansione successiva parte pulita.
+    /// Le pagine senza spunta restano dove sono.
+    private func removeSaved(_ ids: Set<ScannedPage.ID>) {
+        pages.removeAll { ids.contains($0.id) }
+        for id in ids { previews[id] = nil }
+        checkedPageIDs.subtract(ids)
+        if let current = selectedPageID, ids.contains(current) { selectedPageID = pages.last?.id }
     }
 
     // MARK: Anteprime
@@ -363,7 +410,7 @@ final class AppModel {
         if let description = saveDescription { panel.message = description }
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let snapshot = pages
+        let snapshot = checkedPages
         let current = settings
         isSaving = true
         statusMessage = "Salvataggio in corso…"
@@ -371,9 +418,11 @@ final class AppModel {
             defer { isSaving = false }
             do throws(ScanError) {
                 let written = try await Self.export(snapshot, settings: current, to: url)
-                nextScanStartsNewDocument = true
+                removeSaved(Set(snapshot.map(\.id)))
                 statusMessage = written.count == 1 ? "Salvato \(written[0].lastPathComponent)" : "Salvati \(written.count) file"
                 logNote("Salvati: " + written.map(\.path).joined(separator: ", "))
+                // Il testo delle pagine viene letto in secondo piano, per ritrovarle con Cerca.
+                Task { [library] in await library.register(written, origin: .scan) }
                 if thenMail { sendByMail(written) }
             } catch {
                 errorMessage = error.localizedDescription
@@ -480,6 +529,11 @@ final class AppModel {
         let device = entry.preferred
         return "\(entry.displayName) [\(device.protocolKind.displayName), \(describe(device.endpoint))]"
     }
+}
+
+/// Schermate dell'app: si parte dall'inizio con i tre tasti.
+enum AppScreen: Sendable {
+    case home, scan, convert, search
 }
 
 /// Opzioni di avvio: `--demo` (o `MASCASCAN_DEMO=1`) aggiunge gli scanner finti,

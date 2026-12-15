@@ -144,6 +144,11 @@ struct BrotherScanEngineTests {
         let connector = FakeConnector(makeStream: { silent })
         let engine = Self.engine(connector)
         let task = Task { await Self.collect(engine.scan(Self.device, settings: ScanSettings())) }
+        // Si annulla solo dopo che il motore ha aperto la connessione: su una macchina carica 100 ms
+        // fissi non bastavano e l'annullamento arrivava prima, senza nessuna connessione da chiudere.
+        for _ in 0..<500 where await connector.attempts == 0 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         try? await Task.sleep(for: .milliseconds(100))
         task.cancel()
         // Il flusso di eventi si chiude senza errore per chi lo consuma; il motore chiude la connessione.

@@ -1,8 +1,8 @@
 import MascaScanCore
 import SwiftUI
 
-/// Anteprima a sinistra: pagina selezionata in grande, miniature di tutte le pagine sotto,
-/// con eliminazione delle pagine non volute (utile con l'ADF).
+/// Anteprima a sinistra: pagina scelta in grande, miniature di tutte le pagine sotto.
+/// Ogni miniatura ha la spunta per decidere se salvarla e una × grande per eliminarla.
 struct PreviewPane: View {
     @Bindable var model: AppModel
 
@@ -13,12 +13,12 @@ struct PreviewPane: View {
             } else {
                 mainImage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(16)
-                Divider()
+                    .padding(24)
+                Rectangle().fill(Theme.lineStrong).frame(height: 1)
                 thumbnails
             }
         }
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .background(Theme.panel)
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -69,9 +69,10 @@ struct PreviewPane: View {
     }
 
     private var thumbnails: some View {
-        ScrollViewReader { proxy in
+        HStack(spacing: 0) {
+          ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: 14) {
                     ForEach(model.pages) { page in
                         Thumbnail(
                             model: model,
@@ -81,13 +82,21 @@ struct PreviewPane: View {
                         .id(page.id)
                     }
                 }
-                .padding(10)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
             }
             .onChange(of: model.pages.count) {
                 if let last = model.pages.last { withAnimation { proxy.scrollTo(last.id, anchor: .trailing) } }
             }
+          }
+          if model.pages.count > 1 {
+              Button(model.allPagesChecked ? "Togli tutte" : "Seleziona tutte") { model.toggleAllChecked() }
+                  .buttonStyle(BigButtonStyle(height: 48, fontSize: 16))
+                  .disabled(model.isBusy)
+                  .padding(.horizontal, 20)
+          }
         }
-        .frame(height: 124)
+        .frame(height: 168)
     }
 
     private func deleteButton(for page: ScannedPage) -> some View {
@@ -98,55 +107,94 @@ struct PreviewPane: View {
     }
 }
 
-/// Miniatura di una pagina: clic per selezionarla, pulsante × al passaggio del mouse per eliminarla.
+/// Miniatura di una pagina: clic per vederla in grande, spunta in alto a sinistra per decidere se salvarla,
+/// × grande al passaggio del mouse per eliminarla.
 private struct Thumbnail: View {
     @Bindable var model: AppModel
     let page: ScannedPage
     let isSelected: Bool
     @State private var isHovering = false
 
+    private var isChecked: Bool { model.checkedPageIDs.contains(page.id) }
+    private var number: Int { model.pageNumber(of: page) }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         Button {
             model.selectedPageID = page.id
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Group {
                     if let image = model.previews[page.id] {
                         Image(decorative: image, scale: 1)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
+                            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
                     } else {
                         ProgressView().controlSize(.small)
                     }
                 }
-                .frame(width: 64, height: 80)
-                Text("Pagina \(model.pageNumber(of: page))").font(.caption)
+                .frame(width: 68, height: 92)
+                .opacity(isChecked ? 1 : 0.55)
+                Text("Pagina \(number)")
+                    .font(.system(size: 15, weight: isSelected ? .bold : .medium))
+                    .foregroundStyle(Theme.ink)
             }
-            .padding(4)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(isSelected ? Color.accentColor : .clear, lineWidth: 2)
-            )
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .background(shape.fill(isChecked ? Theme.coralTint : Color.clear))
+            .overlay(shape.strokeBorder(isChecked ? Theme.coral : (isSelected ? Theme.inkSoft : Color.clear), lineWidth: 3))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .help("Mostra la pagina \(number) in grande")
+        .overlay(alignment: .topLeading) {
+            Button {
+                model.toggleChecked(page.id)
+            } label: {
+                ZStack {
+                    Circle().fill(isChecked ? Theme.coral : Color.white)
+                    Circle().strokeBorder(isChecked ? Theme.coral : Theme.inkSoft, lineWidth: 2)
+                    if isChecked {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 30, height: 30)
+                .padding(4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isBusy)
+            .help(isChecked ? "Togli la pagina \(number) dal file da salvare" : "Metti la pagina \(number) nel file da salvare")
+            .accessibilityLabel(isChecked ? "Pagina \(number) selezionata" : "Pagina \(number) non selezionata")
+        }
         .overlay(alignment: .topTrailing) {
             if isHovering && !model.isBusy {
                 Button {
                     model.deletePage(page.id)
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .red)
-                        .font(.title3)
+                    ZStack {
+                        Circle().fill(Theme.ink)
+                        Circle().strokeBorder(Color.white, lineWidth: 3)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .heavy))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 40, height: 40)
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
                 }
                 .buttonStyle(.plain)
-                .help("Elimina questa pagina")
-                .offset(x: 4, y: -4)
+                .help("Elimina la pagina \(number)")
+                .accessibilityLabel("Elimina la pagina \(number)")
+                .padding(2)
             }
         }
         .onHover { isHovering = $0 }
         .contextMenu {
-            Button("Elimina pagina \(model.pageNumber(of: page))", role: .destructive) {
+            Button("Elimina pagina \(number)", role: .destructive) {
                 model.deletePage(page.id)
             }
             .disabled(model.isBusy)
