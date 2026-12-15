@@ -7,6 +7,14 @@ on:
         description: "Versione (CFBundleShortVersionString)"
         required: false
         default: ""
+      tag:
+        description: "Se indicato (es. v0.1.0), pubblica una release GitHub con il DMG"
+        required: false
+        default: ""
+      da_esecuzione:
+        description: "Id di un'esecuzione Release già riuscita da cui prendere il DMG, senza ricostruirlo"
+        required: false
+        default: ""
 
 env:
   XCODE_VERSION: "16.4"
@@ -14,6 +22,7 @@ env:
 jobs:
   dmg:
     name: DMG universale
+    if: ${{ inputs.da_esecuzione == '' }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -100,3 +109,36 @@ jobs:
           name: mascascan-diag
           path: mascascan-diag.zip
           if-no-files-found: error
+
+  pubblica:
+    name: Pubblica la release
+    needs: dmg
+    if: ${{ always() && inputs.tag != '' && (needs.dmg.result == 'success' || needs.dmg.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      ESECUZIONE: ${{ inputs.da_esecuzione || github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ env.ESECUZIONE }}
+          github-token: ${{ github.token }}
+          path: artefatti
+      - name: Crea la release
+        run: |
+          # Il tag va messo sul commit da cui il DMG è stato costruito, non su quello di questo workflow.
+          SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ESECUZIONE}" --jq .head_sha)
+          ( cd artefatti/MascaScan-dmg && shasum -a 256 -c MascaScan.dmg.sha256 )
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" \
+            --title "MascaScan ${TAG#v}" \
+            --notes-file docs/note-release.md \
+            artefatti/MascaScan-dmg/MascaScan.dmg \
+            artefatti/MascaScan-dmg/MascaScan.dmg.sha256 \
+            artefatti/mascascan-diag/mascascan-diag.zip
