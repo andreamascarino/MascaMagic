@@ -270,9 +270,11 @@ private final class HatVoiceDelegate: NSObject, AVSpeechSynthesizerDelegate, @un
     }
 }
 
-/// Voce italiana del cappello.
+/// Voce di MascaMagic: quella propria inclusa nell'app (`BundledVoice`) se c'è,
+/// altrimenti la migliore voce italiana del Mac.
 @MainActor
 final class HatVoice {
+    private let bundled = BundledVoice()
     private let synthesizer = AVSpeechSynthesizer()
     private var delegate: HatVoiceDelegate?
     /// Frasi ancora in corso o in cancellazione (tenute vive finché non arriva la loro fine).
@@ -287,6 +289,8 @@ final class HatVoice {
         }
         delegate = d
         synthesizer.delegate = d
+        bundled.onFinish = { [weak self] in self?.onFinish?() }
+        bundled.onFailure = { [weak self] rest in self?.speakWithSystemVoice(rest) }
     }
 
     /// Restituisce vero se la lettura è partita.
@@ -296,6 +300,13 @@ final class HatVoice {
         guard !trimmed.isEmpty else { return false }
         correnteID = nil
         synthesizer.stopSpeaking(at: .immediate)
+        if BundledVoice.isAvailable, bundled.speak(trimmed) { return true }
+        return speakWithSystemVoice(trimmed)
+    }
+
+    @discardableResult
+    private func speakWithSystemVoice(_ trimmed: String) -> Bool {
+        guard !trimmed.isEmpty else { return false }
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = Self.bestItalianVoice()
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
@@ -326,6 +337,7 @@ final class HatVoice {
     }
 
     func stop() {
+        bundled.stop()
         correnteID = nil
         synthesizer.stopSpeaking(at: .immediate)
     }

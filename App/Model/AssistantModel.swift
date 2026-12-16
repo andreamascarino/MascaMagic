@@ -360,6 +360,10 @@ final class AssistantModel {
 
     /// Porta alle impostazioni dove si scarica una voce italiana migliore, e spiega i passi.
     func openVoiceSettings() {
+        if BundledVoice.isAvailable {
+            Self.inform("MascaMagic ha già la sua voce", "Questa copia dell'app usa la voce propria di MascaMagic: non serve scaricare niente.")
+            return
+        }
         if let url = AssistantSettingsPanes.url(for: "accessibilita") {
             NSWorkspace.shared.open(url)
         }

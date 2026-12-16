@@ -55,6 +55,41 @@ jobs:
           grep -E "error:|warning:|BUILD" xcodebuild.log || true
           echo "Esito di xcodebuild: $esito"
           exit "$esito"
+      # La voce propria di MascaMagic: motore libero (sherpa-onnx con Kokoro) come programma
+      # a parte dentro l'app. Versioni fissate: dalla 2.0 il motore non sa più leggere l'italiano.
+      - name: Voce inclusa
+        env:
+          MOTORE: https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-universal2-static.tar.bz2
+          MODELLO: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2
+        run: |
+          set -euo pipefail
+          VOCE=build/Build/Products/Release/MascaMagic.app/Contents/Resources/Voce
+          mkdir -p voce-tmp "$VOCE"
+          curl -fL --retry 3 -o voce-tmp/motore.tar.bz2 "$MOTORE"
+          curl -fL --retry 3 -o voce-tmp/modello.tar.bz2 "$MODELLO"
+          tar xjf voce-tmp/motore.tar.bz2 -C voce-tmp sherpa-onnx-v1.13.8-osx-universal2-static/bin/sherpa-onnx-offline-tts
+          tar xjf voce-tmp/modello.tar.bz2 -C voce-tmp
+          M=voce-tmp/kokoro-int8-multi-lang-v1_0
+          cp voce-tmp/sherpa-onnx-v1.13.8-osx-universal2-static/bin/sherpa-onnx-offline-tts "$VOCE/mascamagic-voce"
+          cp "$M/model.int8.onnx" "$M/tokens.txt" "$VOCE/"
+          cp -R "$M/espeak-ng-data" "$VOCE/"
+          python3 Strumenti/voce/prepara_voce.py "$M/voices.bin" "$VOCE/voce-mascamagic.bin"
+          lipo -archs "$VOCE/mascamagic-voce"
+          codesign --force --sign - "$VOCE/mascamagic-voce"
+          "$VOCE/mascamagic-voce" \
+            --kokoro-model="$VOCE/model.int8.onnx" \
+            --kokoro-voices="$VOCE/voce-mascamagic.bin" \
+            --kokoro-tokens="$VOCE/tokens.txt" \
+            --kokoro-data-dir="$VOCE/espeak-ng-data" \
+            --kokoro-lang=it \
+            --kokoro-length-scale=1.034 \
+            --num-threads=2 \
+            --output-filename=voce-tmp/prova.wav \
+            "Ciao! Sono MascaMagic, il tuo piccolo mago del Mac."
+          ls -l voce-tmp/prova.wav
+          test "$(stat -f %z voce-tmp/prova.wav)" -gt 50000
+          rm -rf voce-tmp
+          du -sh "$VOCE"
       - name: Firma ad hoc
         run: |
           APP=build/Build/Products/Release/MascaMagic.app

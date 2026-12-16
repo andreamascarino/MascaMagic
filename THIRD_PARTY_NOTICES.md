@@ -1,6 +1,6 @@
 # Avvisi su software di terze parti
 
-MascaMagic non include dipendenze esterne a runtime. Il motore Brother
+MascaMagic non collega librerie esterne. Il DMG contiene però, come programma separato, il motore della voce (vedi «Voce inclusa» in fondo). Il motore Brother
 (`Packages/MascaMagicCore/Sources/MascaMagicCore/Brother/`) è scritto da noi, ma la descrizione del
 protocollo di rete Brother (TCP 54921) e alcune scelte di implementazione (forma dei comandi `I` e `X`,
 lettura dei record, allineamento della larghezza a 16 pixel, limiti di sicurezza) derivano dai due
@@ -60,3 +60,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.```
+
+## Voce inclusa
+
+La voce di MascaMagic è prodotta da un programma separato, `Contents/Resources/Voce/mascamagic-voce`,
+che l'app avvia per ogni frase e con cui comunica solo attraverso la riga di comando e un file audio.
+Non è collegato al codice dell'app. Viene scaricato così com'è, già compilato, quando si costruisce il DMG
+(`.github/workflows/release.yml`, passo «Voce inclusa»).
+
+- **sherpa-onnx** v1.13.8, programma `sherpa-onnx-offline-tts` — licenza Apache 2.0 —
+  https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8
+- **ONNX Runtime**, incluso nel programma — licenza MIT — https://github.com/microsoft/onnxruntime
+- **eSpeak NG**, incluso nel programma, con i suoi dati in `Voce/espeak-ng-data` (serve per la pronuncia
+  italiana) — licenza **GPL versione 3 o successiva** — sorgenti: https://github.com/espeak-ng/espeak-ng
+  e, per la variante usata da sherpa-onnx, https://github.com/csukuangfj/espeak-ng. Il testo della licenza
+  è su https://www.gnu.org/licenses/gpl-3.0.html. Per effetto di questa licenza il programma
+  `mascamagic-voce` nel suo insieme si ridistribuisce alle condizioni della GPL 3; i sorgenti
+  corrispondenti sono quelli pubblici di sherpa-onnx v1.13.8 e delle sue dipendenze, agli indirizzi qui sopra.
+- **Kokoro-82M** v1.0 (modello della voce, nella conversione di sherpa-onnx `kokoro-int8-multi-lang-v1_0`)
+  — licenza Apache 2.0 — https://huggingface.co/hexgrad/Kokoro-82M. La voce di MascaMagic è una miscela
+  delle voci `im_nicola` e `am_puck` del modello (`Strumenti/voce/prepara_voce.py`).
