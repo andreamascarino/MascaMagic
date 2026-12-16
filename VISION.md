@@ -1,7 +1,7 @@
-# MascaScan — Visione
+# MascaMagic — Visione
 
 ## Scopo
-MascaScan è una piccola app macOS nativa per acquisire scansioni da multifunzione di rete e USB.
+MascaMagic è una piccola app macOS nativa per acquisire scansioni da multifunzione di rete e USB.
 La installi e funziona subito con quasi tutti gli scanner: niente driver, niente configurazione.
 
 ## Utente
@@ -28,5 +28,5 @@ notarizzata, quindi al primo avvio va aperta con clic destro → Apri (o da Impo
 
 ## Principi
 - Nessuna dipendenza esterna a runtime: solo framework di sistema.
-- Logica nel pacchetto `MascaScanCore`, testabile con server finti senza hardware.
+- Logica nel pacchetto `MascaMagicCore`, testabile con server finti senza hardware.
 - Ogni prova su dispositivo reale la fa Andrea con un solo blocco di comandi; la modalità diagnostica registra lo scambio di protocollo così un giro basta.

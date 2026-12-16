@@ -1,5 +1,5 @@
 import AppKit
-import MascaScanCore
+import MascaMagicCore
 import Observation
 import UniformTypeIdentifiers
 
@@ -76,7 +76,7 @@ final class ConvertModel {
         let ext = currentMode == .toPDF ? "pdf" : "docx"
         let name = first.deletingPathExtension().lastPathComponent
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MascaScan-conversioni", isDirectory: true)
+            .appendingPathComponent("MascaMagic-conversioni", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let destination = folder.appendingPathComponent("\(name).\(ext)")
         phase = .working(currentMode == .toPDF ? "Preparo il PDF…" : "Recupero il testo…")

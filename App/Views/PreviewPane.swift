@@ -1,4 +1,4 @@
-import MascaScanCore
+import MascaMagicCore
 import SwiftUI
 
 /// Anteprima a sinistra: pagina scelta in grande, miniature di tutte le pagine sotto.
@@ -40,7 +40,7 @@ struct PreviewPane: View {
             ContentUnavailableView {
                 Label("Ricerca scanner in corso", systemImage: "antenna.radiowaves.left.and.right")
             } description: {
-                Text("MascaScan cerca gli scanner nella rete locale e quelli collegati al Mac.")
+                Text("MascaMagic cerca gli scanner nella rete locale e quelli collegati al Mac.")
             }
         } else {
             ContentUnavailableView {

@@ -1,7 +1,7 @@
 # Avvisi su software di terze parti
 
-MascaScan non include dipendenze esterne a runtime. Il motore Brother
-(`Packages/MascaScanCore/Sources/MascaScanCore/Brother/`) è scritto da noi, ma la descrizione del
+MascaMagic non include dipendenze esterne a runtime. Il motore Brother
+(`Packages/MascaMagicCore/Sources/MascaMagicCore/Brother/`) è scritto da noi, ma la descrizione del
 protocollo di rete Brother (TCP 54921) e alcune scelte di implementazione (forma dei comandi `I` e `X`,
 lettura dei record, allineamento della larghezza a 16 pixel, limiti di sicurezza) derivano dai due
 progetti qui sotto, entrambi con licenza MIT.

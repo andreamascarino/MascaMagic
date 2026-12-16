@@ -1,4 +1,4 @@
-# MascaScan — istruzioni per Claude Code
+# MascaMagic — istruzioni per Claude Code
 
 Tutto in italiano: codice commentato, documenti, commit, messaggi, prompt.
 Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.md) (sprint e stato), questo file (come).
@@ -12,15 +12,15 @@ Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.
 - Output: JPG con ImageIO, PDF con PDFKit (`PageExporter`). Nessuna dipendenza esterna a runtime.
 - Niente App Sandbox, firma ad hoc, nessuna notarizzazione.
 - Progetto Xcode generato con XcodeGen da `project.yml`; `.xcodeproj` e `App/Info.plist` sono generati e non si committano.
-- Logica nel pacchetto SwiftPM `Packages/MascaScanCore`, separato dall'app. Modelli e client di protocollo non dipendono da framework solo Apple dove evitabile: il pacchetto compila e passa i test anche su Linux. Il codice solo Apple va dietro `#if canImport(...)`.
+- Logica nel pacchetto SwiftPM `Packages/MascaMagicCore`, separato dall'app. Modelli e client di protocollo non dipendono da framework solo Apple dove evitabile: il pacchetto compila e passa i test anche su Linux. Il codice solo Apple va dietro `#if canImport(...)`.
 - Info.plist: `NSLocalNetworkUsageDescription` in italiano, `NSBonjourServices` con `_uscan._tcp`, `_uscans._tcp`, `_scanner._tcp`.
 
 ## Struttura
 ```
 App/                         app SwiftUI: inizio a tre tasti (HomeView), ScanView, ConvertView, SearchView; stile in Views/Theme.swift
   Model/                     AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), ExternalConverters (Pages, Numbers, Keynote, LibreOffice), MailComposer
-Packages/MascaScanCore/      logica e test
-  Sources/MascaScanCore/
+Packages/MascaMagicCore/      logica e test
+  Sources/MascaMagicCore/
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
     Engine/ScanEngine.swift  interfaccia comune
     Brother/                 BrotherProtocol, BrotherClient, BrotherScanEngine (TCP 54921)
@@ -34,7 +34,7 @@ Packages/MascaScanCore/      logica e test
     Mock/                    MockScanEngine, TestPattern
     Output/                  PageExporter, ColorConversion (solo macOS)
     Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
-  Sources/mascascan-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
+  Sources/mascamagic-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
 docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
 docs/prova-escl.md           blocco unico per la diagnosi di uno scanner eSCL
 docs/installazione.md        installazione su Mac (quarantena, Gatekeeper, rete locale)
@@ -49,7 +49,7 @@ project.yml                  XcodeGen
 - Non annuncia eSCL. Annuncia `_scanner._tcp` su `BRN30055C4D3DCF.local` porta **54921**, TXT `button=T feeder=T flatbed=T`.
 - Alla connessione TCP sulla 54921 risponde `+OK 200`.
 - Brother non pubblica più driver macOS per questo modello.
-- Prova reale dell'11/12/2026 con `mascascan-diag` (piano, 150 DPI): **riuscita**. Fatti verificati:
+- Prova reale dell'11/12/2026 con `mascamagic-diag` (piano, 150 DPI): **riuscita**. Fatti verificati:
   - Bonjour: istanza «Brother MFC-9140CDN», TXT `txtvers=1 ty=Brother MFC-9140CDN mfg=Brother mdl=MFC-9140CDN button=T feeder=T flatbed=T`, `adminurl=http://BRN30055C4D3DCF.local./`.
   - Geometria identica alla MFC-9340CDW: `300,300,2,209,2480,291,3437,` e `150,150,2,209,1240,291,1718,` (piano 209 × 291 mm). La risposta alla query arriva dopo circa 2,5 s.
   - Record dati di tipo `0x64`, intestazione `64 07 00 <pagina u16 LE> 84 <righe u32 LE> <lunghezza u16 LE>`; la pagina parte da 1. Fine pagina `82 07 00 01 00 84 00 00 00 00`, fine lavoro `80`.
@@ -76,26 +76,26 @@ project.yml                  XcodeGen
 - Barra in basso della scansione: i tasti non si spostano mai. Stato e avanzamento stanno in una riga sopra i tasti; «Annulla» prende il posto di «Scansiona». Le opzioni si aprono dentro il riquadro (niente menu di sistema, che ad Andrea stonano).
 - Miniature: clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
 - Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt, md, tex: coprono anche WordCraft di ArtCraft, che salva in docx). Pages, Numbers e Keynote, più Excel e PowerPoint, si fanno aprire ed esportare all'app Apple con AppleScript via `osascript` (`ExternalConverter`, serve `NSAppleEventsUsageDescription`; l'app si cerca per identificativo nuovo `com.apple.Pages` e vecchio `com.apple.iWork.Pages`); fogli e presentazioni di OpenOffice (ods, odp…) passano da `soffice --headless` se LibreOffice è installato. Se il programma manca l'errore dice quale serve. L'elenco delle estensioni e la scelta della strada stanno in `ConversionFormats` (pacchetto, con test). Più documenti insieme diventano un solo PDF. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
-- Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaScan/documenti.json`.
+- Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaMagic/documenti.json`.
 - Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.
 
 ## Vincoli di ambiente
 - Le sessioni girano su Linux in cloud: non compilano SwiftUI e non raggiungono gli scanner.
 - Il pacchetto si prova anche in locale con Docker: `dockerd &` poi
-  `docker run --rm -v "$PWD/Packages/MascaScanCore:/pkg" -w /pkg swift:6.1 swift test --build-path /tmp/b`.
+  `docker run --rm -v "$PWD/Packages/MascaMagicCore:/pkg" -w /pkg swift:6.1 swift test --build-path /tmp/b`.
 - **La compilazione vera è la CI** (GitHub Actions, runner `macos-15`, Xcode 16.4 fissato). Dopo ogni push leggere l'esito e correggere finché è verde. **Niente è finito con la CI rossa.**
 - Prove su dispositivo reale: solo Andrea. Gli si prepara **un solo blocco** da incollare nel Terminale (zsh) o il DMG con passi esatti, e si chiede l'output. **Nei blocchi zsh niente righe di commento con `#`.**
 
 ## Comandi
 | Cosa | Comando |
 |---|---|
-| Test pacchetto | `swift test --package-path Packages/MascaScanCore` |
+| Test pacchetto | `swift test --package-path Packages/MascaMagicCore` |
 | Generare il progetto (Mac) | `xcodegen generate` |
-| Build app (Mac) | `xcodebuild build -project MascaScan.xcodeproj -scheme MascaScan -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO` |
-| Esiti CI | `gh api 'repos/andreamascarino/MascaScan/actions/runs?per_page=5'` |
-| Log di un job | `gh api repos/andreamascarino/MascaScan/actions/jobs/<id>/logs` |
-| Avviare la release | `gh api -X POST repos/andreamascarino/MascaScan/actions/workflows/release.yml/dispatches -f ref=main` |
-| Scaricare il DMG | `gh api repos/andreamascarino/MascaScan/actions/runs/<id>/artifacts` → `archive_download_url` |
+| Build app (Mac) | `xcodebuild build -project MascaMagic.xcodeproj -scheme MascaMagic -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO` |
+| Esiti CI | `gh api 'repos/andreamascarino/MascaMagic/actions/runs?per_page=5'` |
+| Log di un job | `gh api repos/andreamascarino/MascaMagic/actions/jobs/<id>/logs` |
+| Avviare la release | `gh api -X POST repos/andreamascarino/MascaMagic/actions/workflows/release.yml/dispatches -f ref=main` |
+| Scaricare il DMG | `gh api repos/andreamascarino/MascaMagic/actions/runs/<id>/artifacts` → `archive_download_url` |
 
 ## Convenzioni di codice
 - Concorrenza Swift 6 completa: tipi `Sendable`, attori per lo stato condiviso, `@MainActor` per l'interfaccia.
@@ -116,7 +116,7 @@ Regole:
 - Nessuno dichiara finito un lavoro con test rossi o CI rossa.
 - Il coordinatore si ferma solo per: prova su dispositivo reale, decisione irreversibile, sprint chiuso.
 - Debrief a ogni fermata: commit (hash e titolo) e stato CI/release con link; deviazioni e decisioni autonome; cosa serve da Andrea in un solo blocco; rischi e punti aperti; aggiornamenti a CLAUDE.md e ROADMAP.md; consumo (modelli per ruolo, regie attivate, compattazioni).
-- Ogni prompt di sprint inizia con `/rename [MASCASCAN] Sprint N — titolo` e il brief ripete lo stesso tag nella prima riga.
+- Ogni prompt di sprint inizia con `/rename [MASCAMAGIC] Sprint N — titolo` e il brief ripete lo stesso tag nella prima riga.
 
 ## Budget e contesto
 - Leggere solo i file che servono; per i log CI estrarre le righe `error:` invece di leggere tutto.

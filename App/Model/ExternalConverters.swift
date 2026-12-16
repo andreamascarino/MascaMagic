@@ -1,5 +1,5 @@
 import AppKit
-import MascaScanCore
+import MascaMagicCore
 
 /// Conversioni in PDF affidate ad altri programmi del Mac: Pages, Numbers e Keynote (AppleScript)
 /// e LibreOffice/OpenOffice (riga di comando). Niente di tutto questo è incluso nell'app:

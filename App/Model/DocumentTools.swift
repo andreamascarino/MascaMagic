@@ -1,5 +1,5 @@
 import AppKit
-import MascaScanCore
+import MascaMagicCore
 import PDFKit
 import UniformTypeIdentifiers
 import Vision
@@ -418,8 +418,14 @@ final class DocumentLibrary: Sendable {
     let index: DocumentIndex
 
     init() {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MascaScan", isDirectory: true)
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = support.appendingPathComponent("MascaMagic", isDirectory: true)
+        // L'app si chiamava MascaScan: l'archivio creato con il vecchio nome si porta nella cartella nuova.
+        let oldFolder = support.appendingPathComponent("MascaScan", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: folder.path),
+           FileManager.default.fileExists(atPath: oldFolder.path) {
+            try? FileManager.default.moveItem(at: oldFolder, to: folder)
+        }
         index = DocumentIndex(fileURL: folder.appendingPathComponent("documenti.json"))
     }
 
