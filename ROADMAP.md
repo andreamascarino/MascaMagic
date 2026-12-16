@@ -1,11 +1,11 @@
-# MascaScan — Roadmap
+# MascaMagic — Roadmap
 
 Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 
 ## Sprint 0 — Bootstrap e coordinatore ✅
 - Sistema ad agenti in `.claude/` (coordinatore, regia, coder) e permessi.
 - VISION.md, ROADMAP.md, CLAUDE.md.
-- `MascaScanCore`: `ScanEngine`, scoperta unificata, modelli, errori tipizzati, `MockScanEngine`, registro diagnostico, esportazione JPG/PDF, test.
+- `MascaMagicCore`: `ScanEngine`, scoperta unificata, modelli, errori tipizzati, `MockScanEngine`, registro diagnostico, esportazione JPG/PDF, test.
 - Scheletro dell'app SwiftUI collegato al mock.
 - `ci.yml` verde, un giro di `release.yml` riuscito (DMG universale x86_64 + arm64, firma ad hoc).
 
@@ -18,7 +18,7 @@ Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 Filoni (branch):
 - ✅ integrato (PR 2): codec del protocollo, `BrotherClient`, trasporto Network.framework, `BrotherScanEngine` con Bonjour, server finto.
 - ✅ integrato (PR 1): app collegata ai motori veri, conversione colore, preferenze, modalità diagnostica, salvataggio.
-- ✅ integrato: eseguibile `mascascan-diag` per la prova da Terminale, incluso nel DMG.
+- ✅ integrato: eseguibile `mascamagic-diag` per la prova da Terminale, incluso nel DMG.
 - ✅ aggiunta dopo lo sprint: tasto «Salva e invia» (salva, poi apre una nuova email con i file allegati).
 
 ## Sprint 2 — Motore eSCL affidabile senza prove dal vero + ripiego ImageCaptureCore 🔄
@@ -28,7 +28,7 @@ Vincolo: l'app verrà installata su un Mac Apple Silicon con una HP Envy di mode
 - ✅ Scoperta Bonjour `_uscan._tcp` + `_uscans._tcp`; una voce per dispositivo fisico (chiave host più alias di nome e UUID).
 - ✅ Ripiego automatico: HTTP → HTTPS → Brother → ImageCaptureCore, solo per errori di collegamento o di protocollo e solo prima della prima pagina.
 - ✅ Motore ImageCaptureCore (anticipato dallo Sprint 3) per ciò che macOS vede già: USB e scanner di rete gestiti dal sistema.
-- ✅ `mascascan-diag` esteso a eSCL, blocco di prova in `docs/prova-escl.md`, guida in `docs/installazione.md`.
+- ✅ `mascamagic-diag` esteso a eSCL, blocco di prova in `docs/prova-escl.md`, guida in `docs/installazione.md`.
 - ⏳ Verifica dal vero sulla HP Envy: possibile solo dopo l'installazione. Restano ipotesi l'ordine degli elementi di `ScanSettings` accettato dal firmware, le misure reali del piano, i tempi delle risposte 503 e tutto il motore ImageCaptureCore, che nessun test automatico può esercitare.
 
 ## Interfaccia a tasti grandi 🔄
@@ -47,4 +47,4 @@ Tavola approvata da Andrea il 15/12/2026.
 
 ## Sprint 4 — Collaudo e DMG finale ⏳
 - Collaudo completo sugli scanner disponibili.
-- `MascaScan.dmg` finale da release.yml.
+- `MascaMagic.dmg` finale da release.yml.

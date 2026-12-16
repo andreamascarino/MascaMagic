@@ -1,5 +1,5 @@
 import CoreGraphics
-import MascaScanCore
+import MascaMagicCore
 
 /// Anteprime per lo schermo: pagina decodificata (già ritagliata alle righe valide), ridotta
 /// e convertita nel modo colore scelto. Il file salvato invece usa la pagina a piena risoluzione.

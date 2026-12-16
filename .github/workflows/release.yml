@@ -43,8 +43,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project MascaScan.xcodeproj \
-            -scheme MascaScan \
+            -project MascaMagic.xcodeproj \
+            -scheme MascaMagic \
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath build \
@@ -55,13 +55,13 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
       - name: Firma ad hoc
         run: |
-          APP=build/Build/Products/Release/MascaScan.app
+          APP=build/Build/Products/Release/MascaMagic.app
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier"
       - name: Verifica binario universale
         run: |
-          BIN=build/Build/Products/Release/MascaScan.app/Contents/MacOS/MascaScan
+          BIN=build/Build/Products/Release/MascaMagic.app/Contents/MacOS/MascaMagic
           ARCHS=$(lipo -archs "$BIN")
           echo "Architetture: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
@@ -71,43 +71,43 @@ jobs:
           # Un'architettura per volta e poi lipo: con due --arch insieme SwiftPM passa a un altro
           # sistema di build che rifiuta swiftLanguageMode(.v6).
           for ARCH in arm64 x86_64; do
-            swift build --package-path Packages/MascaScanCore -c release \
-              --product mascascan-diag --arch "$ARCH" --build-path "build-diag/$ARCH"
+            swift build --package-path Packages/MascaMagicCore -c release \
+              --product mascamagic-diag --arch "$ARCH" --build-path "build-diag/$ARCH"
           done
           mkdir -p diag
           lipo -create \
-            "build-diag/arm64/arm64-apple-macosx/release/mascascan-diag" \
-            "build-diag/x86_64/x86_64-apple-macosx/release/mascascan-diag" \
-            -output diag/mascascan-diag
-          codesign --force --sign - diag/mascascan-diag
-          codesign --verify --verbose=2 diag/mascascan-diag
-          ARCHS=$(lipo -archs diag/mascascan-diag)
+            "build-diag/arm64/arm64-apple-macosx/release/mascamagic-diag" \
+            "build-diag/x86_64/x86_64-apple-macosx/release/mascamagic-diag" \
+            -output diag/mascamagic-diag
+          codesign --force --sign - diag/mascamagic-diag
+          codesign --verify --verbose=2 diag/mascamagic-diag
+          ARCHS=$(lipo -archs diag/mascamagic-diag)
           echo "Architetture: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
           echo "$ARCHS" | grep -qw x86_64
-          diag/mascascan-diag --aiuto
-          ditto -c -k --keepParent diag/mascascan-diag mascascan-diag.zip
-      - name: Crea MascaScan.dmg
+          diag/mascamagic-diag --aiuto
+          ditto -c -k --keepParent diag/mascamagic-diag mascamagic-diag.zip
+      - name: Crea MascaMagic.dmg
         run: |
           mkdir -p dmg/Strumenti
-          cp -R build/Build/Products/Release/MascaScan.app dmg/
-          cp diag/mascascan-diag dmg/Strumenti/
+          cp -R build/Build/Products/Release/MascaMagic.app dmg/
+          cp diag/mascamagic-diag dmg/Strumenti/
           ln -s /Applications dmg/Applications
-          hdiutil create -volname MascaScan -srcfolder dmg -ov -format UDZO MascaScan.dmg
-          hdiutil verify MascaScan.dmg
-          shasum -a 256 MascaScan.dmg | tee MascaScan.dmg.sha256
+          hdiutil create -volname MascaMagic -srcfolder dmg -ov -format UDZO MascaMagic.dmg
+          hdiutil verify MascaMagic.dmg
+          shasum -a 256 MascaMagic.dmg | tee MascaMagic.dmg.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: MascaScan-dmg
+          name: MascaMagic-dmg
           path: |
-            MascaScan.dmg
-            MascaScan.dmg.sha256
+            MascaMagic.dmg
+            MascaMagic.dmg.sha256
           if-no-files-found: error
       # Lo zip conserva il bit eseguibile, che upload-artifact da solo perderebbe.
       - uses: actions/upload-artifact@v4
         with:
-          name: mascascan-diag
-          path: mascascan-diag.zip
+          name: mascamagic-diag
+          path: mascamagic-diag.zip
           if-no-files-found: error
 
   pubblica:
@@ -133,12 +133,12 @@ jobs:
         run: |
           # Il tag va messo sul commit da cui il DMG è stato costruito, non su quello di questo workflow.
           SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ESECUZIONE}" --jq .head_sha)
-          ( cd artefatti/MascaScan-dmg && shasum -a 256 -c MascaScan.dmg.sha256 )
+          ( cd artefatti/MascaMagic-dmg && shasum -a 256 -c MascaMagic.dmg.sha256 )
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SHA" \
-            --title "MascaScan ${TAG#v}" \
+            --title "MascaMagic ${TAG#v}" \
             --notes-file docs/note-release.md \
-            artefatti/MascaScan-dmg/MascaScan.dmg \
-            artefatti/MascaScan-dmg/MascaScan.dmg.sha256 \
-            artefatti/mascascan-diag/mascascan-diag.zip
+            artefatti/MascaMagic-dmg/MascaMagic.dmg \
+            artefatti/MascaMagic-dmg/MascaMagic.dmg.sha256 \
+            artefatti/mascamagic-diag/mascamagic-diag.zip

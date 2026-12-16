@@ -1,4 +1,4 @@
-import MascaScanCore
+import MascaMagicCore
 import SwiftUI
 
 /// Finestra principale: mostra la schermata scelta dall'inizio.

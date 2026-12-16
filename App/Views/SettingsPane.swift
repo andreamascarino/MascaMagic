@@ -1,4 +1,4 @@
-import MascaScanCore
+import MascaMagicCore
 import SwiftUI
 
 /// Opzioni a destra: scanner trovati, parametri di scansione, formato del file.

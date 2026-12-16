@@ -20,8 +20,8 @@ jobs:
     container: swift:6.1
     steps:
       - uses: actions/checkout@v4
-      - name: Test MascaScanCore
-        run: swift test --package-path Packages/MascaScanCore
+      - name: Test MascaMagicCore
+        run: swift test --package-path Packages/MascaMagicCore
 
   macos:
     name: App e pacchetto (macOS)
@@ -35,12 +35,12 @@ jobs:
           swift --version
       - name: Installa XcodeGen
         run: brew install xcodegen
-      - name: Test MascaScanCore
-        run: swift test --package-path Packages/MascaScanCore
+      - name: Test MascaMagicCore
+        run: swift test --package-path Packages/MascaMagicCore
       - name: Build dello strumento diagnostico
         run: |
-          swift build --package-path Packages/MascaScanCore --product mascascan-diag
-          BIN="$(swift build --package-path Packages/MascaScanCore --show-bin-path)/mascascan-diag"
+          swift build --package-path Packages/MascaMagicCore --product mascamagic-diag
+          BIN="$(swift build --package-path Packages/MascaMagicCore --show-bin-path)/mascamagic-diag"
           "$BIN" --aiuto
       - name: Genera il progetto
         run: xcodegen generate
@@ -48,8 +48,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project MascaScan.xcodeproj \
-            -scheme MascaScan \
+            -project MascaMagic.xcodeproj \
+            -scheme MascaMagic \
             -configuration Debug \
             -destination 'generic/platform=macOS' \
             -derivedDataPath build \
