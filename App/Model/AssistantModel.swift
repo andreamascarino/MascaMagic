@@ -31,8 +31,10 @@ final class AssistantModel {
             }
         }
     }
-    /// Se vero, la prossima domanda allega la schermata.
-    var attachScreen = false
+    /// Se vero, ogni domanda allega la schermata. Acceso in partenza (scelta di Andrea) e ricordato.
+    var attachScreen: Bool {
+        didSet { UserDefaults.standard.set(attachScreen, forKey: Self.screenKey) }
+    }
 
     var canAsk: Bool { !isBusy && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var currentStep: AssistantStep? { steps.indices.contains(stepIndex) ? steps[stepIndex] : nil }
@@ -40,6 +42,10 @@ final class AssistantModel {
     // MARK: Interni
 
     private static let speaksKey = "assistenteLeggeAdAltaVoce"
+    private static let screenKey = "assistenteGuardaLoSchermo"
+    /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
+    /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
+    @ObservationIgnored private var askedScreenPermission = false
     @ObservationIgnored private var engine: AssistantEngine?
     @ObservationIgnored private let voice = HatVoice()
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -62,6 +68,7 @@ final class AssistantModel {
         self.hasKey = AssistantKeychain.read() != nil
         let defaults = UserDefaults.standard
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
+        self.attachScreen = defaults.object(forKey: Self.screenKey) as? Bool ?? true
         voice.onFinish = { [weak self] in self?.voiceFinished() }
         greet()
         restartIdleTimer()
@@ -142,9 +149,13 @@ final class AssistantModel {
         guard canAsk else { return }
         markActivity()
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let wantsScreen = attachScreen
+        var wantsScreen = attachScreen
+        if wantsScreen && !ScreenGrabber.hasPermission() && askedScreenPermission {
+            wantsScreen = false
+        }
 
         if wantsScreen && !ScreenGrabber.hasPermission() {
+            askedScreenPermission = true
             ScreenGrabber.requestPermission()
             show(.scusa)
             say = "Per guardare lo schermo mi serve il tuo permesso."
@@ -158,7 +169,7 @@ final class AssistantModel {
                 AssistantStep(
                     id: 2,
                     text: "Chiudi MascaMagic e riaprilo.",
-                    detail: "Il permesso vale dalla prossima apertura. Poi rifai la domanda con «Guarda il mio schermo»."
+                    detail: "Il permesso vale dalla prossima apertura. Se invece hai fretta, premi di nuovo «Chiedi»: per questa volta rispondo senza guardare lo schermo."
                 ),
             ]
             stepIndex = 0
@@ -167,7 +178,6 @@ final class AssistantModel {
             return
         }
         question = ""
-        attachScreen = false
         lastQuestion = text
         submit(text, withScreen: wantsScreen)
     }
@@ -212,7 +222,6 @@ final class AssistantModel {
         lastQuestion = nil
         steps = []
         stepIndex = 0
-        attachScreen = false
     }
 
     private func submit(_ text: String, withScreen: Bool) {

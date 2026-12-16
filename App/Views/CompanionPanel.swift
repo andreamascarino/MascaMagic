@@ -7,6 +7,8 @@ import SwiftUI
 /// Compare quando MascaMagic passa in secondo piano mentre c'è una spiegazione a passi
 /// (per esempio dopo «Aprilo per me», che porta davanti un'altra app) e sparisce quando
 /// si torna a MascaMagic. Così l'indicazione resta in vista mentre la si esegue.
+/// Mentre c'è la finestrella la finestra grande dell'app si nasconde (scelta di Andrea:
+/// «non si duplica, la finestra si trasforma in banner») e ricompare tornando all'app.
 @MainActor
 final class CompanionPanel {
     private weak var model: AssistantModel?
@@ -15,6 +17,8 @@ final class CompanionPanel {
     /// Dopo «Torna a MascaMagic» la finestrella non ricompare da sola: torna solo con una
     /// nuova domanda o quando si fa aprire qualcosa a MascaMagic.
     private var dismissed = false
+    /// La finestra grande, messa da parte mentre c'è la finestrella.
+    private weak var hiddenWindow: NSWindow?
 
     init(model: AssistantModel) {
         self.model = model
@@ -27,7 +31,10 @@ final class CompanionPanel {
         observers.append(center.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hide() }
+            MainActor.assumeIsolated {
+                self?.hide()
+                self?.restoreMainWindow()
+            }
         })
     }
 
@@ -45,6 +52,25 @@ final class CompanionPanel {
             panel.setFrameOrigin(NSPoint(x: area.maxX - size.width - 24, y: area.maxY - size.height - 24))
         }
         panel.orderFrontRegardless()
+        hideMainWindow()
+    }
+
+    private var mainWindow: NSWindow? {
+        NSApp.windows.first { !($0 is NSPanel) && $0.canBecomeMain }
+    }
+
+    /// Nasconde la finestra grande senza chiuderla: l'app resta aperta e lo stato non si perde.
+    /// Non lo fa se sopra c'è un foglio o un pannello (salvataggio, avviso).
+    private func hideMainWindow() {
+        guard let window = mainWindow, window.isVisible, window.attachedSheet == nil, NSApp.modalWindow == nil else { return }
+        hiddenWindow = window
+        window.orderOut(nil)
+    }
+
+    private func restoreMainWindow() {
+        guard let window = hiddenWindow ?? mainWindow else { return }
+        hiddenWindow = nil
+        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
     }
 
     func hide() {
@@ -80,7 +106,8 @@ final class CompanionPanel {
             self?.hide()
             NSRunningApplication.current.activate(options: [.activateAllWindows])
             NSApp.activate(ignoringOtherApps: true)
-            NSApp.windows.first { !($0 is NSPanel) && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            self?.restoreMainWindow()
+            self?.mainWindow?.makeKeyAndOrderFront(nil)
         }
         let hosting = FirstClickHostingView(rootView: content)
         hosting.frame = NSRect(origin: .zero, size: size)

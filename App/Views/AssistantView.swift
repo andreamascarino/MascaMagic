@@ -70,7 +70,7 @@ private struct AssistantScreen: View {
             }
             .frame(maxHeight: .infinity)
             Button { assistant.attachScreen.toggle() } label: {
-                BigLabel(assistant.attachScreen ? "Guarderò lo schermo" : "Guarda il mio schermo", systemImage: "display")
+                BigLabel(assistant.attachScreen ? "Guardo lo schermo: sì" : "Guardo lo schermo: no", systemImage: "display")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
@@ -80,7 +80,7 @@ private struct AssistantScreen: View {
                     .opacity(assistant.attachScreen ? 1 : 0)
             )
             .disabled(assistant.isBusy)
-            .help("Se lo accendi, con la prossima domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
+            .help("Quando è acceso, a ogni domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
             Button { assistant.speaksAloud.toggle() } label: {
                 BigLabel(assistant.speaksAloud ? "Leggi ad alta voce: sì" : "Leggi ad alta voce: no", systemImage: assistant.speaksAloud ? "speaker.wave.2" : "speaker.slash")
                     .frame(maxWidth: .infinity)
