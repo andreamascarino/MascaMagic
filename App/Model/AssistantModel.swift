@@ -218,6 +218,8 @@ final class AssistantModel {
     private func submit(_ text: String, withScreen: Bool) {
         guard !isBusy else { return }
         isBusy = true
+        voice.warmUp()
+        companion?.rearm()
         startWaiting(withScreen: withScreen)
         task = Task { [weak self] in
             await self?.run(text, withScreen: withScreen)
@@ -321,6 +323,7 @@ final class AssistantModel {
         }
         show(.occhiolino)
         markActivity()
+        companion?.rearm()
     }
 
     private func notFound(_ what: String) {

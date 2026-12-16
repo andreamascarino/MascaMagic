@@ -354,6 +354,9 @@ final class HatVoice {
         (bestItalianVoice()?.quality.rawValue ?? 0) >= AVSpeechSynthesisVoiceQuality.enhanced.rawValue
     }
 
+    /// Prepara la voce mentre si aspetta la risposta.
+    func warmUp() { BundledVoice.warmUp() }
+
     func stop() {
         bundled.stop()
         correnteID = nil

@@ -28,7 +28,7 @@ final class BundledVoice {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Voce", isDirectory: true) else { return nil }
         let files = Files(
             helper: folder.appendingPathComponent("mascamagic-voce"),
-            model: folder.appendingPathComponent("model.int8.onnx"),
+            model: folder.appendingPathComponent("model.onnx"),
             voices: folder.appendingPathComponent("voce-mascamagic.bin"),
             tokens: folder.appendingPathComponent("tokens.txt"),
             data: folder.appendingPathComponent("espeak-ng-data", isDirectory: true)
@@ -53,6 +53,18 @@ final class BundledVoice {
     private var synthesisDone = true
     private var player: AVAudioPlayer?
     private var playerDelegate: ClipDelegate?
+
+    /// Legge in anticipo il modello dal disco, così quando arriva la risposta il motore parte
+    /// subito. Si chiama mentre si aspetta la risposta alla domanda.
+    static func warmUp() {
+        guard let files = files, !broken else { return }
+        let model = files.model
+        Task.detached(priority: .utility) {
+            guard let handle = try? FileHandle(forReadingFrom: model) else { return }
+            defer { try? handle.close() }
+            while let chunk = try? handle.read(upToCount: 8 << 20), !chunk.isEmpty {}
+        }
+    }
 
     /// Restituisce vero se la lettura è partita.
     @discardableResult
@@ -129,12 +141,15 @@ final class BundledVoice {
     // MARK: Frasi
 
     /// Divide il testo in frasi, così la prima parte si sente subito mentre il resto si prepara.
+    /// Il primo pezzo è corto apposta (si ferma anche a una virgola): è quello che fa aspettare.
     nonisolated static func sentences(of text: String) -> [String] {
         var pieces: [String] = []
         var current = ""
         for character in text.replacingOccurrences(of: "\n", with: " ") {
             current.append(character)
-            if ".!?".contains(character), current.count >= 40 {
+            let isFirst = pieces.isEmpty
+            let ends = isFirst ? ".!?:;,".contains(character) : ".!?".contains(character)
+            if ends, current.count >= (isFirst ? 12 : 40) {
                 pieces.append(current)
                 current = ""
             }
@@ -153,7 +168,7 @@ final class BundledVoice {
         await Task.detached(priority: .userInitiated) { () -> URL? in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mascamagic-voce-\(UUID().uuidString).wav")
-            let threads = min(max(ProcessInfo.processInfo.activeProcessorCount - 2, 2), 6)
+            let threads = min(max(ProcessInfo.processInfo.activeProcessorCount - 2, 2), 8)
             // Il motore parla un po' più piano di quanto serve: alzando il tono accelera anche.
             let lengthScale = pitch / tempo
             let process = Process()

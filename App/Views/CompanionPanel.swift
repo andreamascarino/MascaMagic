@@ -12,6 +12,9 @@ final class CompanionPanel {
     private weak var model: AssistantModel?
     private var panel: NSPanel?
     private var observers: [NSObjectProtocol] = []
+    /// Dopo «Torna a MascaMagic» la finestrella non ricompare da sola: torna solo con una
+    /// nuova domanda o quando si fa aprire qualcosa a MascaMagic.
+    private var dismissed = false
 
     init(model: AssistantModel) {
         self.model = model
@@ -29,7 +32,7 @@ final class CompanionPanel {
     }
 
     private func appWentBehind() {
-        guard let model, model.hasKey, !model.steps.isEmpty || model.isBusy else { return }
+        guard !dismissed, let model, model.hasKey, !model.steps.isEmpty || model.isBusy else { return }
         show(model)
     }
 
@@ -46,6 +49,11 @@ final class CompanionPanel {
 
     func hide() {
         panel?.orderOut(nil)
+    }
+
+    /// Una nuova domanda o un «Aprilo per me»: la finestrella può tornare a comparire.
+    func rearm() {
+        dismissed = false
     }
 
     private func makePanel(_ model: AssistantModel) -> NSPanel {
@@ -68,6 +76,7 @@ final class CompanionPanel {
         panel.appearance = NSAppearance(named: .aqua)
         let content = CompanionContent(assistant: model) { [weak self] in
             // Prima si chiude la finestrella, poi si riporta davanti MascaMagic.
+            self?.dismissed = true
             self?.hide()
             NSRunningApplication.current.activate(options: [.activateAllWindows])
             NSApp.activate(ignoringOtherApps: true)
