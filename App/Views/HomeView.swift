@@ -39,7 +39,7 @@ struct HomeView: View {
             }
             .frame(maxHeight: 340)
             HomeWideTile(
-                title: "Chiedi al cappello",
+                title: "Chiedi a MascaMagic",
                 text: "Hai un dubbio sul Mac? Te lo spiega lui, un passo alla volta."
             ) { model.screen = .assistant }
             HStack(spacing: 10) {

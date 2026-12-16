@@ -1,0 +1,144 @@
+import AppKit
+import MascaMagicCore
+import SwiftUI
+
+/// Finestrella che resta sopra le altre app con il passo in corso.
+///
+/// Compare quando MascaMagic passa in secondo piano mentre c'è una spiegazione a passi
+/// (per esempio dopo «Aprilo per me», che porta davanti un'altra app) e sparisce quando
+/// si torna a MascaMagic. Così l'indicazione resta in vista mentre la si esegue.
+@MainActor
+final class CompanionPanel {
+    private weak var model: AssistantModel?
+    private var panel: NSPanel?
+    private var observers: [NSObjectProtocol] = []
+
+    init(model: AssistantModel) {
+        self.model = model
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appWentBehind() }
+        })
+        observers.append(center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hide() }
+        })
+    }
+
+    private func appWentBehind() {
+        guard let model, model.hasKey, !model.steps.isEmpty || model.isBusy else { return }
+        show(model)
+    }
+
+    private func show(_ model: AssistantModel) {
+        let panel = self.panel ?? makePanel(model)
+        self.panel = panel
+        if let screen = NSScreen.main {
+            let area = screen.visibleFrame
+            let size = panel.frame.size
+            panel.setFrameOrigin(NSPoint(x: area.maxX - size.width - 24, y: area.maxY - size.height - 24))
+        }
+        panel.orderFrontRegardless()
+    }
+
+    func hide() {
+        panel?.orderOut(nil)
+    }
+
+    private func makePanel(_ model: AssistantModel) -> NSPanel {
+        let size = NSSize(width: 460, height: 330)
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.appearance = NSAppearance(named: .aqua)
+        let content = CompanionContent(assistant: model) {
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        }
+        let hosting = FirstClickHostingView(rootView: content)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        panel.contentView = hosting
+        return panel
+    }
+}
+
+/// Il primo clic vale subito, anche se la finestrella non è quella attiva.
+private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+private struct CompanionContent: View {
+    @Bindable var assistant: AssistantModel
+    let goBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                HatView(mood: assistant.mood, isThinking: assistant.isBusy)
+                    .frame(width: 92, height: 92)
+                VStack(alignment: .leading, spacing: 6) {
+                    if assistant.isBusy {
+                        Text("Ci sto pensando…")
+                            .font(.system(size: 22, weight: .bold))
+                    } else if let step = assistant.currentStep {
+                        Text("PASSO \(assistant.stepIndex + 1) DI \(assistant.steps.count)")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Theme.coral)
+                        Text(step.text)
+                            .font(.system(size: 21, weight: .bold))
+                            .minimumScaleFactor(0.7)
+                        if let detail = step.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.system(size: 16))
+                                .foregroundStyle(Theme.inkSoft)
+                                .minimumScaleFactor(0.8)
+                        }
+                    } else {
+                        Text(assistant.say)
+                            .font(.system(size: 21, weight: .bold))
+                            .minimumScaleFactor(0.7)
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            HStack(spacing: 10) {
+                if let step = assistant.currentStep {
+                    let isLast = assistant.stepIndex + 1 >= assistant.steps.count
+                    if let action = step.action {
+                        Button { assistant.perform(action) } label: { Text(step.actionLabel ?? "Aprilo per me") }
+                            .buttonStyle(BigButtonStyle(kind: .primary, height: 48, fontSize: 16))
+                    }
+                    Button { assistant.nextStep() } label: { Text(isLast ? "Finito!" : "Fatto, e adesso?") }
+                        .buttonStyle(BigButtonStyle(kind: step.action == nil ? .primary : .secondary, height: 48, fontSize: 16))
+                }
+                Spacer(minLength: 0)
+                Button(action: goBack) { Text("Torna a MascaMagic") }
+                    .buttonStyle(BigButtonStyle(height: 48, fontSize: 16))
+            }
+            .disabled(assistant.isBusy)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 26)
+        .padding(.bottom, 16)
+        .frame(width: 460, height: 330)
+        .background(Theme.ground)
+        .preferredColorScheme(.light)
+    }
+}

@@ -20,7 +20,7 @@ private struct AssistantScreen: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 18) {
                 BackButton(action: goHome)
-                Text("Chiedi al cappello").font(.system(size: 30, weight: .bold))
+                Text("Chiedi a MascaMagic").font(.system(size: 30, weight: .bold))
                 Spacer()
                 if assistant.hasKey {
                     Button("Nuova domanda") { assistant.newConversation() }
@@ -77,13 +77,13 @@ private struct AssistantScreen: View {
                     .opacity(assistant.attachScreen ? 1 : 0)
             )
             .disabled(assistant.isBusy)
-            .help("Se lo accendi, con la prossima domanda il cappello guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
+            .help("Se lo accendi, con la prossima domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
             Button { assistant.speaksAloud.toggle() } label: {
                 BigLabel(assistant.speaksAloud ? "Leggi ad alta voce: sì" : "Leggi ad alta voce: no", systemImage: assistant.speaksAloud ? "speaker.wave.2" : "speaker.slash")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
-            .help("Il cappello legge le risposte con la sua voce.")
+            .help("MascaMagic legge le risposte ad alta voce.")
         }
     }
 
@@ -222,7 +222,7 @@ private struct ActivationView: View {
             Spacer(minLength: 0)
             HatView(mood: .scusa)
                 .frame(width: 200, height: 200)
-            Text("Il cappello va attivato una volta sola. Incolla qui la chiave e premi Attiva.")
+            Text("MascaMagic va attivato una volta sola. Incolla qui la chiave e premi Attiva.")
                 .font(.system(size: 22, weight: .bold))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 640)

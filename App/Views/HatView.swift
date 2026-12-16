@@ -53,26 +53,26 @@ struct HatView: View {
 
     private static func description(of mood: HatMood) -> String {
         switch mood {
-        case .contento: "Il cappello sorride"
-        case .penso: "Il cappello sta pensando"
-        case .capito: "Il cappello ha capito"
-        case .occhiolino: "Il cappello fa l'occhiolino"
-        case .scusa: "Il cappello è dispiaciuto, con gli occhiali storti"
-        case .sorpreso: "Il cappello è sorpreso: gli saltano su gli occhiali"
-        case .guardo: "Il cappello guarda lo schermo con la lente d'ingrandimento"
-        case .fatto: "Il cappello è felice: è fatta"
-        case .dubbio: "Il cappello non ha capito e ha un dubbio"
-        case .attenzione: "Il cappello è serio: attenzione"
-        case .grazie: "Il cappello ha gli occhi a cuore e ringrazia"
-        case .ridere: "Il cappello ride fino alle lacrime"
-        case .magia: "Il cappello fa un po' di magia con la bacchetta"
-        case .ciao: "Il cappello ti saluta con la manina"
-        case .leggo: "Il cappello legge la guida con gli occhiali"
-        case .attesa: "Il cappello aspetta un attimo"
-        case .dormo: "Il cappello dorme"
-        case .ascolto: "Il cappello ti ascolta"
-        case .parlo: "Il cappello ti legge la risposta ad alta voce"
-        case .senzaRete: "Il cappello non ha Internet"
+        case .contento: "MascaMagic sorride"
+        case .penso: "MascaMagic sta pensando"
+        case .capito: "MascaMagic ha capito"
+        case .occhiolino: "MascaMagic fa l'occhiolino"
+        case .scusa: "MascaMagic è dispiaciuto, con gli occhiali storti"
+        case .sorpreso: "MascaMagic è sorpreso: gli saltano su gli occhiali"
+        case .guardo: "MascaMagic guarda lo schermo con la lente d'ingrandimento"
+        case .fatto: "MascaMagic è felice: è fatta"
+        case .dubbio: "MascaMagic non ha capito e ha un dubbio"
+        case .attenzione: "MascaMagic è serio: attenzione"
+        case .grazie: "MascaMagic ha gli occhi a cuore e ringrazia"
+        case .ridere: "MascaMagic ride fino alle lacrime"
+        case .magia: "MascaMagic fa un po' di magia con la bacchetta"
+        case .ciao: "MascaMagic ti saluta con la manina"
+        case .leggo: "MascaMagic legge la guida con gli occhiali"
+        case .attesa: "MascaMagic aspetta un attimo"
+        case .dormo: "MascaMagic dorme"
+        case .ascolto: "MascaMagic ti ascolta"
+        case .parlo: "MascaMagic ti legge la risposta ad alta voce"
+        case .senzaRete: "MascaMagic non ha Internet"
         }
     }
 }
@@ -99,6 +99,7 @@ private struct HatDrawing: View, Animatable {
     nonisolated private static let pink = Color(red: 1, green: 211 / 255, blue: 199 / 255)
     nonisolated private static let dark = Color(red: 58 / 255, green: 42 / 255, blue: 42 / 255)
     nonisolated private static let yellow = Color(red: 1, green: 201 / 255, blue: 77 / 255)
+    nonisolated private static let paperEdge = Color(red: 213 / 255, green: 207 / 255, blue: 201 / 255)
 
     var body: some View {
         Canvas { context, size in
@@ -115,17 +116,23 @@ private struct HatDrawing: View, Animatable {
     // MARK: Scena
 
     nonisolated private func drawScene(_ c: inout GraphicsContext) {
-        // Fondo
-        c.fill(Path(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerRadius: 185), with: .color(Self.coralBase))
+        // Niente fondo: il personaggio sta da solo, senza il quadrato dell'icona.
+        // Un po' più grande, visto che non deve più stare dentro il quadrato.
+        c.translateBy(x: 512, y: 486)
+        c.scaleBy(x: 1.16, y: 1.16)
+        c.translateBy(x: -512, y: -486)
 
         // Stelline
         drawStar(&c, at: CGPoint(x: 748, y: 220), scale: 1, color: Self.yellow)
-        drawStar(&c, at: CGPoint(x: 264, y: 300), scale: 0.68, color: .white)
+        drawStar(&c, at: CGPoint(x: 264, y: 300), scale: 0.68, color: Self.coralBase)
         drawStar(&c, at: CGPoint(x: 806, y: 390), scale: 0.49, color: Self.yellow)
 
         // Foglio con le righe (dietro al corpo)
         let rise = CGFloat(paperRise)
-        c.fill(Path(roundedRect: CGRect(x: 350, y: 170 - rise, width: 324, height: 360), cornerRadius: 32), with: .color(.white))
+        let paper = Path(roundedRect: CGRect(x: 350, y: 170 - rise, width: 324, height: 360), cornerRadius: 32)
+        c.fill(paper, with: .color(.white))
+        // Senza il fondo colorato il foglio bianco ha bisogno di un bordo per staccare.
+        c.stroke(paper, with: .color(Self.paperEdge), lineWidth: 6)
         let widths: [CGFloat] = [170, 224, 190, 214, 160]
         let ys: [CGFloat] = [228, 280, 332, 384, 436]
         for (y, w) in zip(ys, widths) {

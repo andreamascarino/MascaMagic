@@ -297,13 +297,32 @@ final class HatVoice {
         correnteID = nil
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: trimmed)
-        utterance.voice = AVSpeechSynthesisVoice(language: "it-IT")
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        utterance.voice = Self.bestItalianVoice()
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.94
         let id = ObjectIdentifier(utterance)
         inCorso[id] = utterance
         correnteID = id
         synthesizer.speak(utterance)
         return true
+    }
+
+    /// La voce italiana migliore tra quelle installate: premium, poi ottimizzata, poi normale.
+    /// Le voci «da gioco» (Eloquence e simili) si scartano: sono quelle che suonano metalliche.
+    static func bestItalianVoice() -> AVSpeechSynthesisVoice? {
+        let candidates = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+            guard voice.language.hasPrefix("it") else { return false }
+            let id = voice.identifier.lowercased()
+            return !id.contains("eloquence") && !id.contains("speech.synthesis.voice")
+        }
+        func score(_ voice: AVSpeechSynthesisVoice) -> Int {
+            voice.quality.rawValue * 10 + (voice.language == "it-IT" ? 1 : 0)
+        }
+        return candidates.max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: "it-IT")
+    }
+
+    /// Vero se è installata almeno una voce italiana ottimizzata o premium.
+    static var hasGoodItalianVoice: Bool {
+        (bestItalianVoice()?.quality.rawValue ?? 0) >= AVSpeechSynthesisVoiceQuality.enhanced.rawValue
     }
 
     func stop() {

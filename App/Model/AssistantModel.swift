@@ -10,7 +10,7 @@ final class AssistantModel {
 
     var mood: HatMood = .ciao
     /// Frase del cappello, mostrata sotto il disegno.
-    var say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+    var say = "Ciao! Sono MascaMagic. Chiedimi qualcosa sul Mac."
     /// Testo del campo di scrittura.
     var question = ""
     var lastQuestion: String?
@@ -48,6 +48,8 @@ final class AssistantModel {
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     @ObservationIgnored private var greetTask: Task<Void, Never>?
     @ObservationIgnored private var idleTask: Task<Void, Never>?
+    /// Finestrella che resta sopra le altre app con il passo in corso.
+    @ObservationIgnored private var companion: CompanionPanel?
 
     private static let greetDelay: Duration = .milliseconds(2500)
     private static let idleDelay: Duration = .seconds(90)
@@ -63,6 +65,7 @@ final class AssistantModel {
         voice.onFinish = { [weak self] in self?.voiceFinished() }
         greet()
         restartIdleTimer()
+        companion = CompanionPanel(model: self)
     }
 
     // MARK: Umore
@@ -189,7 +192,7 @@ final class AssistantModel {
         isBusy = false
         greet()
         restartIdleTimer()
-        say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+        say = "Ciao! Sono MascaMagic. Chiedimi qualcosa sul Mac."
         question = ""
         lastQuestion = nil
         steps = []
@@ -342,7 +345,7 @@ final class AssistantModel {
         hasKey = true
         activationNote = nil
         show(.contento)
-        say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+        say = "Ciao! Sono MascaMagic. Chiedimi qualcosa sul Mac."
         return true
     }
 
@@ -353,6 +356,19 @@ final class AssistantModel {
         activationNote = nil
     }
 
+    // MARK: Voce
+
+    /// Porta alle impostazioni dove si scarica una voce italiana migliore, e spiega i passi.
+    func openVoiceSettings() {
+        if let url = AssistantSettingsPanes.url(for: "accessibilita") {
+            NSWorkspace.shared.open(url)
+        }
+        Self.inform(
+            HatVoice.hasGoodItalianVoice ? "Una voce buona c'è già" : "Come avere una voce migliore",
+            "In Accessibilità apri «Contenuto vocale», poi «Voce di sistema» e «Gestisci voci…». Sotto Italiano scarica una voce con scritto «ottimizzata» o «premium». Da quel momento MascaMagic usa da solo la migliore che trova."
+        )
+    }
+
     // MARK: Copia per un altro Mac
 
     /// Crea «MascaMagic-personale.dmg» con dentro la chiave: sull'altro Mac il cappello è già attivo.
@@ -360,8 +376,8 @@ final class AssistantModel {
         guard !isPreparingCopy else { return }
         guard let key = AssistantKeychain.read() else {
             Self.inform(
-                "Prima attiva il cappello su questo Mac",
-                "Apri «Chiedi al cappello», incolla la chiave e poi riprova."
+                "Prima attiva MascaMagic su questo Mac",
+                "Apri «Chiedi a MascaMagic», incolla la chiave e poi riprova."
             )
             return
         }
@@ -381,7 +397,7 @@ final class AssistantModel {
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
                 Self.inform(
                     "Copia pronta",
-                    "Mettila su una chiavetta USB e aprila sull'altro Mac: trascina MascaMagic in Applicazioni e il cappello è già attivo. Contiene la tua chiave: non mandarla per posta e non pubblicarla."
+                    "Mettila su una chiavetta USB e aprila sull'altro Mac: trascina MascaMagic in Applicazioni e l'assistente è già attivo. Contiene la tua chiave: non mandarla per posta e non pubblicarla."
                 )
             }
         }

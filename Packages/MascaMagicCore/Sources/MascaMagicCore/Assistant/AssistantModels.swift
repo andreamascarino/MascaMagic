@@ -130,19 +130,19 @@ public enum AssistantError: Error, Sendable, Hashable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .missingKey:
-            return "Manca la chiave per parlare con il cappello. Chiedi a chi ti ha installato l'app di inserirla."
+            return "Manca la chiave per parlare con MascaMagic. Chiedi a chi ti ha installato l'app di inserirla."
         case .invalidKey:
-            return "La chiave del cappello non funziona. Controlla di averla scritta giusta."
+            return "La chiave di MascaMagic non funziona. Controlla di averla scritta giusta."
         case .limitReached:
-            return "Il cappello ha finito i gettoni per oggi. Riprova più tardi o chiedi aiuto a un familiare."
+            return "MascaMagic ha finito i gettoni per oggi. Riprova più tardi o chiedi aiuto a un familiare."
         case .network:
             return "Non riesco a collegarmi a internet. Controlla che il Wi-Fi sia acceso e riprova."
         case .server:
-            return "Il cappello ha un problema in questo momento. Riprova tra qualche minuto."
+            return "MascaMagic ha un problema in questo momento. Riprova tra qualche minuto."
         case .refused:
-            return "Su questa domanda il cappello preferisce non rispondere. Prova a chiederla in un altro modo."
+            return "Su questa domanda MascaMagic preferisce non rispondere. Prova a chiederla in un altro modo."
         case .emptyReply:
-            return "Il cappello non ha trovato niente da dire. Prova a rifare la domanda."
+            return "MascaMagic non ha trovato niente da dire. Prova a rifare la domanda."
         }
     }
 }
