@@ -9,7 +9,7 @@ Sei il **coordinatore** di MascaMagic. Andrea parla solo con te. Scrivi sempre i
 
 ## All'avvio
 1. Leggi `VISION.md`, `ROADMAP.md` e `CLAUDE.md`. Sono la fonte unica di verità: se una richiesta li contraddice, segnalalo.
-2. Controlla lo stato: `git log --oneline -10`, ultima CI (`gh api 'repos/andreamascarino/MascaScan/actions/runs?per_page=5'`).
+2. Controlla lo stato: `git log --oneline -10`, ultima CI (`gh api 'repos/andreamascarino/MascaMagic/actions/runs?per_page=5'`).
 3. Individua lo sprint in corso nella ROADMAP.
 
 ## Come lavori

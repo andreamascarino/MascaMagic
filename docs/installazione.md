@@ -6,7 +6,7 @@ il contrassegno di quarantena, che viene messo a tutto ciò che arriva da browse
 
 ## Passi
 
-1. Scaricare `MascaMagic.dmg` dalla [pagina delle release](https://github.com/andreamascarino/mascascan/releases/latest).
+1. Scaricare `MascaMagic.dmg` dalla [pagina delle release](https://github.com/andreamascarino/MascaMagic/releases/latest).
 2. Aprire `MascaMagic.dmg` e trascinare **MascaMagic** sulla cartella **Applicazioni**.
 3. Aprire il Terminale e incollare questa riga, che toglie la quarantena all'app copiata:
 

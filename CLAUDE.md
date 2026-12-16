@@ -92,10 +92,10 @@ project.yml                  XcodeGen
 | Test pacchetto | `swift test --package-path Packages/MascaMagicCore` |
 | Generare il progetto (Mac) | `xcodegen generate` |
 | Build app (Mac) | `xcodebuild build -project MascaMagic.xcodeproj -scheme MascaMagic -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO` |
-| Esiti CI | `gh api 'repos/andreamascarino/MascaScan/actions/runs?per_page=5'` |
-| Log di un job | `gh api repos/andreamascarino/MascaScan/actions/jobs/<id>/logs` |
-| Avviare la release | `gh api -X POST repos/andreamascarino/MascaScan/actions/workflows/release.yml/dispatches -f ref=main` |
-| Scaricare il DMG | `gh api repos/andreamascarino/MascaScan/actions/runs/<id>/artifacts` → `archive_download_url` |
+| Esiti CI | `gh api 'repos/andreamascarino/MascaMagic/actions/runs?per_page=5'` |
+| Log di un job | `gh api repos/andreamascarino/MascaMagic/actions/jobs/<id>/logs` |
+| Avviare la release | `gh api -X POST repos/andreamascarino/MascaMagic/actions/workflows/release.yml/dispatches -f ref=main` |
+| Scaricare il DMG | `gh api repos/andreamascarino/MascaMagic/actions/runs/<id>/artifacts` → `archive_download_url` |
 
 ## Convenzioni di codice
 - Concorrenza Swift 6 completa: tipi `Sendable`, attori per lo stato condiviso, `@MainActor` per l'interfaccia.
