@@ -18,7 +18,7 @@ Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.
 ## Struttura
 ```
 App/                         app SwiftUI: inizio a tre tasti (HomeView), ScanView, ConvertView, SearchView; stile in Views/Theme.swift
-  Model/                     AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), MailComposer
+  Model/                     AssistantModel e AssistantSupport (trasporto URLSession, Portachiavi, fatti del Mac, schermata, voce), AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), MailComposer
 Packages/MascaMagicCore/      logica e test
   Sources/MascaMagicCore/
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
@@ -28,6 +28,7 @@ Packages/MascaMagicCore/      logica e test
     ESCL/                    ESCLCapabilities, ESCLStatus, ESCLScanRequest, ESCLClient, ESCLScanEngine, ESCLDiscovery, BonjourESCLBrowser
     ImageCapture/            ImageCaptureScanEngine (solo macOS), ImageCaptureMapping (logica pura)
     Settings/                ScanPreferences
+    Assistant/               il Cappello: AssistantEngine (API Messages di Claude), AssistantPrompt, AssistantReplyParser, JSONValue
     Library/                 DocumentIndex (archivio JSON dei documenti salvati, ricerca), TextReflow (testo dei PDF in paragrafi)
     Discovery/               UnifiedDiscovery (unione per physicalKey e alias, priorità, ripiego automatico)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
@@ -78,6 +79,15 @@ project.yml                  XcodeGen
 - Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt). Excel non è supportato. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
 - Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaMagic/documenti.json`.
 - Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.
+
+## Il Cappello (assistente): scelte da ricordare
+- Schermata «Chiedi al cappello» (`AssistantView`, personaggio disegnato in `HatView`): risponde ai dubbi sul Mac un passo alla volta.
+- Modello `claude-opus-5-5`, effort `high`, senza streaming, `fallbacks: "default"`; ricerca web limitata a `support.apple.com`. Swift non ha un SDK ufficiale: richiesta HTTP diretta a `/v1/messages` (URLSession nell'app, `AssistantTransport` nel pacchetto per i test).
+- A ogni conversazione l'app allega i fatti del Mac (versione di macOS, modello, app, stampanti); mai dati personali. La schermata si allega solo se l'utente lo chiede (ScreenCaptureKit, escluse le finestre dell'app).
+- La risposta è un oggetto JSON (umore, frase, passi con azione facoltativa); il parser è tollerante e ripiega sul testo libero. Le azioni sono solo aperture innocue (pannello delle Impostazioni, app, cartella, pagina Apple) e partono solo quando l'utente preme il tasto.
+- La chiave dell'API sta solo nel Portachiavi del Mac (schermata di attivazione): **mai nel repo, nel DMG, nei log o in UserDefaults**.
+- La cronologia inviata all'API è solo in aggiunta: i messaggi già mandati non si modificano.
+- Niente di tutto questo è provato su un Mac né con una chiave vera. Gli identificativi dei pannelli delle Impostazioni vanno verificati dal vero.
 
 ## Vincoli di ambiente
 - Le sessioni girano su Linux in cloud: non compilano SwiftUI e non raggiungono gli scanner.

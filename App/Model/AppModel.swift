@@ -57,6 +57,8 @@ final class AppModel {
     let library: DocumentLibrary
     /// Stato della schermata Converti.
     let convert: ConvertModel
+    /// Stato della schermata «Chiedi al cappello».
+    let assistant = AssistantModel()
 
     // MARK: Diagnostica
 
@@ -533,7 +535,7 @@ final class AppModel {
 
 /// Schermate dell'app: si parte dall'inizio con i tre tasti.
 enum AppScreen: Sendable {
-    case home, scan, convert, search
+    case home, scan, convert, search, assistant
 }
 
 /// Opzioni di avvio: `--demo` (o `MASCAMAGIC_DEMO=1`) aggiunge gli scanner finti,

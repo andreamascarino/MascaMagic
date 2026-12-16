@@ -1,0 +1,259 @@
+import MascaMagicCore
+import SwiftUI
+
+private let bubbleColor = Color(red: 58 / 255, green: 42 / 255, blue: 42 / 255)
+
+/// Schermata «Chiedi al cappello»: un assistente che spiega i dubbi sul Mac un passo alla volta.
+struct AssistantView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        AssistantScreen(assistant: model.assistant) { model.screen = .home }
+    }
+}
+
+private struct AssistantScreen: View {
+    @Bindable var assistant: AssistantModel
+    let goHome: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 18) {
+                BackButton(action: goHome)
+                Text("Chiedi al cappello").font(.system(size: 30, weight: .bold))
+                Spacer()
+                if assistant.hasKey {
+                    Button("Nuova domanda") { assistant.newConversation() }
+                        .buttonStyle(BigButtonStyle(height: 52, fontSize: 18))
+                        .disabled(assistant.isBusy)
+                }
+            }
+            if assistant.hasKey {
+                conversation
+            } else {
+                ActivationView(assistant: assistant)
+            }
+        }
+        .padding(.horizontal, 44)
+        .padding(.vertical, 32)
+        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Conversazione
+
+    private var conversation: some View {
+        VStack(spacing: 18) {
+            HStack(alignment: .top, spacing: 28) {
+                hatColumn.frame(width: 320)
+                answerColumn
+            }
+            .frame(maxHeight: .infinity)
+            inputRow
+        }
+    }
+
+    private var hatColumn: some View {
+        VStack(spacing: 14) {
+            HatView(mood: assistant.mood, isThinking: assistant.isBusy)
+                .frame(width: 280, height: 280)
+            ScrollView {
+                Text(assistant.say)
+                    .font(.system(size: 20, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: .infinity)
+            Button { assistant.attachScreen.toggle() } label: {
+                BigLabel(assistant.attachScreen ? "Guarderò lo schermo" : "Guarda il mio schermo", systemImage: "display")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.coral, lineWidth: 3)
+                    .opacity(assistant.attachScreen ? 1 : 0)
+            )
+            .disabled(assistant.isBusy)
+            .help("Se lo accendi, con la prossima domanda il cappello guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
+            Button { assistant.speaksAloud.toggle() } label: {
+                BigLabel(assistant.speaksAloud ? "Leggi ad alta voce: sì" : "Leggi ad alta voce: no", systemImage: assistant.speaksAloud ? "speaker.wave.2" : "speaker.slash")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
+            .help("Il cappello legge le risposte con la sua voce.")
+        }
+    }
+
+    private var answerColumn: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Il fumetto ha sempre lo stesso spazio, così il riquadro sotto non salta.
+            HStack {
+                Spacer(minLength: 60)
+                if let question = assistant.lastQuestion {
+                    Text(question)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(bubbleColor))
+                }
+            }
+            .frame(height: 76, alignment: .trailing)
+            card
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            Group {
+                if assistant.isBusy {
+                    VStack(spacing: 18) {
+                        ProgressView().controlSize(.large)
+                        Text("Ci sto pensando…").font(.system(size: 26, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let step = assistant.currentStep {
+                    stepContent(step)
+                } else {
+                    examples
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if !assistant.steps.isEmpty {
+                buttonRow
+                    .padding(.top, 14)
+            }
+        }
+        .padding(26)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .card(cornerRadius: 22)
+    }
+
+    private func stepContent(_ step: AssistantStep) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("PASSO \(assistant.stepIndex + 1) DI \(assistant.steps.count)")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.coral)
+                Text(step.text)
+                    .font(.system(size: 28, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if let detail = step.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 20))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var examples: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Prova a chiedere, per esempio:")
+                .font(.system(size: 20))
+                .foregroundStyle(Theme.inkSoft)
+            ForEach(
+                ["Non trovo una foto che ho scaricato", "Come faccio a ingrandire le scritte?", "La stampante non stampa"],
+                id: \.self
+            ) { example in
+                Button {
+                    assistant.question = example
+                    assistant.ask()
+                } label: {
+                    Text(example).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(BigButtonStyle(height: 60, fontSize: 20))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Fila di tasti: l'altezza non cambia mai; solo l'azione del passo, se c'è, è il tasto principale.
+    private var buttonRow: some View {
+        let step = assistant.currentStep
+        let isLast = assistant.stepIndex + 1 >= assistant.steps.count
+        let hasAction = step?.action != nil
+        return HStack(spacing: 14) {
+            if let step, let action = step.action {
+                Button { assistant.perform(action) } label: { Text(step.actionLabel ?? "Aprilo per me") }
+                    .buttonStyle(BigButtonStyle(kind: .primary, height: 52, fontSize: 18, minWidth: 200))
+            }
+            Button { assistant.nextStep() } label: { Text(isLast ? "Finito!" : "Fatto, e adesso?") }
+                .buttonStyle(BigButtonStyle(kind: hasAction ? .secondary : .primary, height: 52, fontSize: 18, minWidth: 190))
+            Spacer(minLength: 0)
+            Button { assistant.notUnderstood() } label: { Text("Non ho capito") }
+                .buttonStyle(BigButtonStyle(height: 52, fontSize: 18, minWidth: 160))
+        }
+        .disabled(assistant.isBusy)
+    }
+
+    private var inputRow: some View {
+        HStack(spacing: 14) {
+            TextField("Scrivi qui la tua domanda", text: $assistant.question)
+                .textFieldStyle(.plain)
+                .font(.system(size: 20))
+                .padding(.horizontal, 18)
+                .frame(height: 56)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
+                .onSubmit { assistant.ask() }
+            Button { assistant.ask() } label: { Text("Chiedi") }
+                .buttonStyle(BigButtonStyle(kind: .primary, height: 56, fontSize: 20, minWidth: 130))
+                .disabled(!assistant.canAsk)
+        }
+    }
+}
+
+/// Attivazione: la chiave si incolla una volta sola e va nel Portachiavi.
+private struct ActivationView: View {
+    @Bindable var assistant: AssistantModel
+    @State private var keyText = ""
+
+    var body: some View {
+        VStack(spacing: 22) {
+            Spacer(minLength: 0)
+            HatView(mood: .scusa)
+                .frame(width: 200, height: 200)
+            Text("Il cappello va attivato una volta sola. Incolla qui la chiave e premi Attiva.")
+                .font(.system(size: 22, weight: .bold))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 640)
+            if let note = assistant.activationNote {
+                Text(note)
+                    .font(.system(size: 18))
+                    .foregroundStyle(Theme.coral)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 640)
+            }
+            SecureField("Incolla qui la chiave", text: $keyText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 20))
+                .padding(.horizontal, 18)
+                .frame(width: 560, height: 56)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
+                .onSubmit(activate)
+            Button("Attiva", action: activate)
+                .buttonStyle(BigButtonStyle(kind: .primary, height: 56, fontSize: 20, minWidth: 180))
+                .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Text("La chiave resta solo nel Portachiavi di questo Mac.")
+                .font(.system(size: 16))
+                .foregroundStyle(Theme.inkSoft)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func activate() {
+        guard !keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if assistant.saveKey(keyText) { keyText = "" }
+    }
+}

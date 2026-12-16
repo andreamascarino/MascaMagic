@@ -1,0 +1,154 @@
+import Foundation
+
+/// Motore del cappello: tiene la conversazione e parla con l'API Messages.
+public actor AssistantEngine {
+    private let apiKey: String
+    private let facts: MacFacts
+    private let transport: any AssistantTransport
+    private let model: String
+    /// Cronologia in sola aggiunta: i messaggi già inviati non si toccano mai.
+    private var history: [JSONValue] = []
+
+    private static let massimoRipresePausa = 5
+
+    public init(apiKey: String, facts: MacFacts, transport: any AssistantTransport, model: String = "claude-opus-5-5") {
+        self.apiKey = apiKey
+        self.facts = facts
+        self.transport = transport
+        self.model = model
+    }
+
+    /// Svuota la conversazione.
+    public func reset() {
+        history.removeAll()
+    }
+
+    public func ask(_ text: String, screenshotJPEG: Data? = nil) async throws(AssistantError) -> AssistantReply {
+        guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw .missingKey
+        }
+        let inizio = history.count
+
+        var blocchi: [JSONValue] = []
+        if let jpeg = screenshotJPEG {
+            blocchi.append(.object([
+                "type": .string("image"),
+                "source": .object([
+                    "type": .string("base64"),
+                    "media_type": .string("image/jpeg"),
+                    "data": .string(jpeg.base64EncodedString()),
+                ]),
+            ]))
+        }
+        blocchi.append(.object(["type": .string("text"), "text": .string(text)]))
+        history.append(.object(["role": .string("user"), "content": .array(blocchi)]))
+
+        do throws(AssistantError) {
+            return try await conversa()
+        } catch {
+            // In caso di errore si toglie quanto aggiunto, così si può riprovare.
+            history.removeSubrange(inizio...)
+            throw error
+        }
+    }
+
+    private func conversa() async throws(AssistantError) -> AssistantReply {
+        var riprese = 0
+        while true {
+            let risposta = try await invia()
+            let contenuto = risposta["content"]?.arrayValue ?? []
+            let motivo = risposta["stop_reason"]?.stringValue
+
+            history.append(.object(["role": .string("assistant"), "content": .array(contenuto)]))
+
+            if motivo == "refusal" { throw .refused }
+            if motivo == "pause_turn" {
+                if riprese >= Self.massimoRipresePausa { throw .emptyReply }
+                riprese += 1
+                continue
+            }
+
+            let testo = Self.testoFinale(contenuto)
+            if testo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw .emptyReply }
+            return AssistantReplyParser.parse(testo)
+        }
+    }
+
+    private func invia() async throws(AssistantError) -> JSONValue {
+        let corpo: Data
+        do {
+            corpo = try encoder().encode(JSONValue.object([
+                "model": .string(model),
+                "max_tokens": .number(16000),
+                "system": .string(AssistantPrompt.system(facts: facts)),
+                "messages": .array(history),
+                "thinking": .object(["type": .string("adaptive")]),
+                "output_config": .object(["effort": .string("high")]),
+                "fallbacks": .string("default"),
+                "tools": .array([.object([
+                    "type": .string("web_search_20260318"),
+                    "name": .string("web_search"),
+                    "max_uses": .number(4),
+                    "allowed_domains": .array([.string("support.apple.com")]),
+                ])]),
+            ]))
+        } catch {
+            throw .network(error.localizedDescription)
+        }
+        let intestazioni = [
+            "content-type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2026-10-21",
+            "anthropic-beta": "server-side-fallback-2026-07-01",
+        ]
+
+        let risposta: AssistantHTTPResponse
+        do {
+            risposta = try await transport.send(body: corpo, headers: intestazioni)
+        } catch {
+            if let e = error as? AssistantError { throw e }
+            throw .network(error.localizedDescription)
+        }
+
+        let json = try? JSONDecoder().decode(JSONValue.self, from: risposta.body)
+        guard (200..<300).contains(risposta.status) else {
+            throw Self.errore(status: risposta.status, json: json, corpo: risposta.body)
+        }
+        guard let json else { throw .emptyReply }
+        return json
+    }
+
+    private func encoder() -> JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return e
+    }
+
+    private static func errore(status: Int, json: JSONValue?, corpo: Data) -> AssistantError {
+        let messaggio = json?["error"]?["message"]?.stringValue
+            ?? String(data: corpo, encoding: .utf8)
+            ?? ""
+        let minuscolo = messaggio.lowercased()
+        switch status {
+        case 401, 403:
+            return .invalidKey
+        case 429:
+            return .limitReached
+        case 400 where minuscolo.contains("credit") || minuscolo.contains("billing") || minuscolo.contains("spend"):
+            return .limitReached
+        default:
+            return .server(status, messaggio)
+        }
+    }
+
+    /// Testo dopo l'ultimo blocco che non è testo né ragionamento (cioè dopo le ricerche).
+    static func testoFinale(_ contenuto: [JSONValue]) -> String {
+        func tipo(_ b: JSONValue) -> String { b["type"]?.stringValue ?? "" }
+        let ultimoStrumento = contenuto.lastIndex { !["text", "thinking", "redacted_thinking"].contains(tipo($0)) }
+        let dopo = ultimoStrumento.map { contenuto.index(after: $0) } ?? contenuto.startIndex
+        return contenuto[dopo...]
+            .filter { tipo($0) == "text" }
+            .compactMap { $0["text"]?.stringValue }
+            .joined()
+    }
+}

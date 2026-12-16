@@ -1,0 +1,147 @@
+import Foundation
+
+/// Espressioni del cappello.
+public enum HatMood: String, Sendable, CaseIterable, Codable {
+    case contento, penso, capito, occhiolino, scusa, sorpreso, guardo, fatto
+}
+
+/// Cartelle che il cappello può aprire.
+public enum AssistantFolder: String, Sendable, CaseIterable {
+    case download, documenti, scrivania, immagini, applicazioni
+}
+
+/// Cosa può aprire il cappello al posto della persona.
+public enum AssistantAction: Sendable, Hashable {
+    /// `pane` è una chiave di `AssistantSettingsPanes`.
+    case openSettings(pane: String)
+    case openApp(name: String)
+    case openFolder(AssistantFolder)
+    /// Solo https.
+    case openWebPage(URL)
+}
+
+public struct AssistantStep: Sendable, Hashable, Identifiable {
+    public let id: Int
+    public let text: String
+    public let detail: String?
+    public let action: AssistantAction?
+    public let actionLabel: String?
+
+    public init(id: Int, text: String, detail: String? = nil, action: AssistantAction? = nil, actionLabel: String? = nil) {
+        self.id = id
+        self.text = text
+        self.detail = detail
+        self.action = action
+        self.actionLabel = actionLabel
+    }
+}
+
+public struct AssistantReply: Sendable, Hashable {
+    public let mood: HatMood
+    public let say: String
+    public let steps: [AssistantStep]
+
+    public init(mood: HatMood, say: String, steps: [AssistantStep]) {
+        self.mood = mood
+        self.say = say
+        self.steps = steps
+    }
+}
+
+public struct MacFact: Sendable, Hashable {
+    public let label: String
+    public let value: String
+    public init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
+public struct MacFacts: Sendable, Hashable {
+    public var facts: [MacFact]
+    public init(facts: [MacFact]) { self.facts = facts }
+
+    /// Una riga «etichetta: valore» per ogni fatto.
+    public var promptText: String {
+        facts.map { "\($0.label): \($0.value)" }.joined(separator: "\n")
+    }
+}
+
+public enum AssistantSettingsPanes {
+    private static let prefisso = "x-apple.systempreferences:"
+
+    public static let urls: [String: String] = {
+        let voci: [(String, String)] = [
+            ("wifi", "com.apple.wifi-settings-extension"),
+            ("bluetooth", "com.apple.BluetoothSettings"),
+            ("rete", "com.apple.Network-Settings.extension"),
+            ("stampanti", "com.apple.Print-Scan-Settings.extension"),
+            ("schermo", "com.apple.Displays-Settings.extension"),
+            ("suono", "com.apple.Sound-Settings.extension"),
+            ("generali", "com.apple.systempreferences.GeneralSettings"),
+            ("aggiornamento", "com.apple.Software-Update-Settings.extension"),
+            ("aspetto", "com.apple.Appearance-Settings.extension"),
+            ("sfondo", "com.apple.Wallpaper-Settings.extension"),
+            ("batteria", "com.apple.Battery-Settings.extension"),
+            ("tastiera", "com.apple.Keyboard-Settings.extension"),
+            ("mouse", "com.apple.Mouse-Settings.extension"),
+            ("trackpad", "com.apple.Trackpad-Settings.extension"),
+            ("account-internet", "com.apple.Internet-Accounts-Settings.extension"),
+            ("utenti", "com.apple.Users-Groups-Settings.extension"),
+            ("privacy", "com.apple.settings.PrivacySecurity.extension"),
+            ("notifiche", "com.apple.Notifications-Settings.extension"),
+            ("accessibilita", "com.apple.Accessibility-Settings.extension"),
+            ("data-ora", "com.apple.Date-Time-Settings.extension"),
+            ("condivisione", "com.apple.Sharing-Settings.extension"),
+            ("spazio", "com.apple.settings.Storage"),
+        ]
+        return Dictionary(uniqueKeysWithValues: voci.map { ($0.0, prefisso + $0.1) })
+    }()
+
+    public static func url(for pane: String) -> URL? {
+        urls[pane].flatMap { URL(string: $0) }
+    }
+}
+
+public enum AssistantError: Error, Sendable, Hashable, LocalizedError {
+    case missingKey
+    case invalidKey
+    case limitReached
+    case network(String)
+    case server(Int, String)
+    case refused
+    case emptyReply
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingKey:
+            return "Manca la chiave per parlare con il cappello. Chiedi a chi ti ha installato l'app di inserirla."
+        case .invalidKey:
+            return "La chiave del cappello non funziona. Controlla di averla scritta giusta."
+        case .limitReached:
+            return "Il cappello ha finito i gettoni per oggi. Riprova più tardi o chiedi aiuto a un familiare."
+        case .network:
+            return "Non riesco a collegarmi a internet. Controlla che il Wi-Fi sia acceso e riprova."
+        case .server:
+            return "Il cappello ha un problema in questo momento. Riprova tra qualche minuto."
+        case .refused:
+            return "Su questa domanda il cappello preferisce non rispondere. Prova a chiederla in un altro modo."
+        case .emptyReply:
+            return "Il cappello non ha trovato niente da dire. Prova a rifare la domanda."
+        }
+    }
+}
+
+public struct AssistantHTTPResponse: Sendable {
+    public let status: Int
+    public let body: Data
+    public init(status: Int, body: Data) {
+        self.status = status
+        self.body = body
+    }
+}
+
+/// POST a https://api.anthropic.com/v1/messages; lo implementa l'app.
+public protocol AssistantTransport: Sendable {
+    func send(body: Data, headers: [String: String]) async throws -> AssistantHTTPResponse
+}

@@ -1,0 +1,244 @@
+import AppKit
+import AVFoundation
+import CoreGraphics
+import Foundation
+import ImageIO
+import MascaMagicCore
+import Security
+@preconcurrency import ScreenCaptureKit
+
+// MARK: - Trasporto HTTP verso l'API
+
+/// Invia la richiesta all'API di Anthropic con `URLSession` e restituisce stato e corpo.
+struct URLSessionAssistantTransport: AssistantTransport {
+    private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+
+    func send(body: Data, headers: [String: String]) async throws -> AssistantHTTPResponse {
+        var request = URLRequest(url: Self.endpoint)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.timeoutInterval = 300
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 300
+        configuration.timeoutIntervalForResource = 600
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw AssistantError.network("Risposta non valida dal server.")
+            }
+            return AssistantHTTPResponse(status: http.statusCode, body: data)
+        } catch let error as AssistantError {
+            throw error
+        } catch {
+            throw AssistantError.network(error.localizedDescription)
+        }
+    }
+}
+
+// MARK: - Portachiavi
+
+/// La chiave dell'API sta solo nel Portachiavi: mai in file, registri o UserDefaults.
+enum AssistantKeychain {
+    private static let service = "it.mascamagic.MascaMagic.assistente"
+    private static let account = "chiave-api"
+
+    private static var baseQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+    }
+
+    static func read() -> String? {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data,
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    @discardableResult
+    static func save(_ key: String) -> Bool {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return false }
+        SecItemDelete(baseQuery as CFDictionary)
+        var item = baseQuery
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete() {
+        SecItemDelete(baseQuery as CFDictionary)
+    }
+}
+
+// MARK: - Fatti sul Mac
+
+/// Raccoglie informazioni tecniche sul Mac (nessun dato personale) da dare al cappello.
+enum MacFactsCollector {
+    @MainActor
+    static func collect() -> MacFacts {
+        var facts: [MacFact] = []
+
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        var system = "macOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        switch version.majorVersion {
+        case 14: system += " (Sonoma)"
+        case 15: system += " (Sequoia)"
+        case 26: system += " (Tahoe)"
+        default: break
+        }
+        facts.append(MacFact(label: "Sistema", value: system))
+
+        if let model = hardwareModel() {
+            facts.append(MacFact(label: "Modello", value: model))
+        }
+        #if arch(arm64)
+        facts.append(MacFact(label: "Processore", value: "Apple Silicon"))
+        #else
+        facts.append(MacFact(label: "Processore", value: "Intel"))
+        #endif
+
+        if let language = Locale.preferredLanguages.first {
+            facts.append(MacFact(label: "Lingua", value: language))
+        }
+
+        let apps = installedAppNames()
+        if !apps.isEmpty {
+            facts.append(MacFact(label: "App installate", value: apps.joined(separator: ", ")))
+        }
+
+        let printers = NSPrinter.printerNames
+        facts.append(MacFact(label: "Stampanti", value: printers.isEmpty ? "nessuna" : printers.joined(separator: ", ")))
+
+        if let free = freeSpaceGB() {
+            facts.append(MacFact(label: "Spazio libero", value: "\(free) GB"))
+        }
+
+        if let probe = URL(string: "https://www.apple.com"),
+           let browser = NSWorkspace.shared.urlForApplication(toOpen: probe) {
+            facts.append(MacFact(label: "Browser predefinito", value: appName(browser)))
+        }
+
+        if let front = NSWorkspace.shared.frontmostApplication?.localizedName {
+            facts.append(MacFact(label: "App in primo piano", value: front))
+        }
+        return MacFacts(facts: facts)
+    }
+
+    private static func hardwareModel() -> String? {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &buffer, &size, nil, 0) == 0 else { return nil }
+        return String(cString: buffer)
+    }
+
+    private static func appName(_ url: URL) -> String {
+        url.deletingPathExtension().lastPathComponent
+    }
+
+    private static func installedAppNames() -> [String] {
+        var names = Set<String>()
+        for folder in ["/Applications", "/System/Applications"] {
+            let url = URL(fileURLWithPath: folder, isDirectory: true)
+            let contents = (try? FileManager.default.contentsOfDirectory(
+                at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )) ?? []
+            for item in contents where item.pathExtension.lowercased() == "app" {
+                names.insert(appName(item))
+            }
+        }
+        return Array(names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.prefix(150))
+    }
+
+    private static func freeSpaceGB() -> Int? {
+        let url = URL(fileURLWithPath: "/")
+        guard let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+              let bytes = values.volumeAvailableCapacityForImportantUsage else { return nil }
+        return Int(bytes / 1_000_000_000)
+    }
+}
+
+// MARK: - Cattura dello schermo
+
+/// Permesso e cattura della schermata (escluse le finestre di questa app).
+enum ScreenGrabber {
+    static func hasPermission() -> Bool {
+        CGPreflightScreenCaptureAccess()
+    }
+
+    static func requestPermission() {
+        _ = CGRequestScreenCaptureAccess()
+    }
+
+    /// Schermata dello schermo principale in JPEG (lato lungo al massimo 1568 px); `nil` se non riesce.
+    static func captureJPEG() async -> Data? {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let mainID = CGMainDisplayID()
+            guard let display = content.displays.first(where: { $0.displayID == mainID }) ?? content.displays.first else {
+                return nil
+            }
+            let ownID = Bundle.main.bundleIdentifier
+            let ownApps = content.applications.filter { $0.bundleIdentifier == ownID }
+            let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+
+            let configuration = SCStreamConfiguration()
+            let longSide = CGFloat(max(display.width, display.height))
+            let factor = min(1, 1568 / max(longSide, 1))
+            configuration.width = max(1, Int((CGFloat(display.width) * factor).rounded()))
+            configuration.height = max(1, Int((CGFloat(display.height) * factor).rounded()))
+            configuration.showsCursor = true
+
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+            return jpegData(from: image)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func jpegData(from image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.7]
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+}
+
+// MARK: - Voce
+
+/// Voce italiana del cappello.
+@MainActor
+final class HatVoice {
+    private let synthesizer = AVSpeechSynthesizer()
+
+    func speak(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: trimmed)
+        utterance.voice = AVSpeechSynthesisVoice(language: "it-IT")
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+}

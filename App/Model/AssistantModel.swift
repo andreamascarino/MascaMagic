@@ -1,0 +1,257 @@
+import AppKit
+import MascaMagicCore
+import Observation
+
+/// Stato della schermata «Chiedi al cappello».
+@MainActor
+@Observable
+final class AssistantModel {
+    // MARK: Stato visibile
+
+    var mood: HatMood = .contento
+    /// Frase del cappello, mostrata sotto il disegno.
+    var say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+    /// Testo del campo di scrittura.
+    var question = ""
+    var lastQuestion: String?
+    var steps: [AssistantStep] = []
+    var stepIndex = 0
+    private(set) var isBusy = false
+    private(set) var hasKey: Bool
+    /// Avviso mostrato nella schermata di attivazione (chiave rifiutata, salvataggio fallito).
+    private(set) var activationNote: String?
+    var speaksAloud: Bool {
+        didSet {
+            UserDefaults.standard.set(speaksAloud, forKey: Self.speaksKey)
+            if !speaksAloud { voice.stop() }
+        }
+    }
+    /// Se vero, la prossima domanda allega la schermata.
+    var attachScreen = false
+
+    var canAsk: Bool { !isBusy && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var currentStep: AssistantStep? { steps.indices.contains(stepIndex) ? steps[stepIndex] : nil }
+
+    // MARK: Interni
+
+    private static let speaksKey = "assistenteLeggeAdAltaVoce"
+    @ObservationIgnored private var engine: AssistantEngine?
+    @ObservationIgnored private let voice = HatVoice()
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    init() {
+        self.hasKey = AssistantKeychain.read() != nil
+        let defaults = UserDefaults.standard
+        self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
+    }
+
+    // MARK: Domande
+
+    /// Invia la domanda scritta nel campo.
+    func ask() {
+        guard canAsk else { return }
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wantsScreen = attachScreen
+
+        if wantsScreen && !ScreenGrabber.hasPermission() {
+            ScreenGrabber.requestPermission()
+            mood = .scusa
+            say = "Per guardare lo schermo mi serve il permesso. Vai in Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio, attiva MascaMagic, poi chiudi e riapri l'app. Se vuoi, intanto puoi rifare la domanda senza lo schermo."
+            speakIfNeeded(say)
+            return
+        }
+        question = ""
+        attachScreen = false
+        lastQuestion = text
+        submit(text, withScreen: wantsScreen)
+    }
+
+    /// Passa al passo successivo; dopo l'ultimo il cappello festeggia.
+    func nextStep() {
+        guard !isBusy, !steps.isEmpty else { return }
+        if stepIndex + 1 < steps.count {
+            stepIndex += 1
+            mood = .contento
+            speakIfNeeded(steps[stepIndex].text)
+        } else {
+            mood = .fatto
+            say = "Fatto! Bravo."
+            steps = []
+            stepIndex = 0
+            speakIfNeeded(say)
+        }
+    }
+
+    /// Chiede al cappello di spiegare di nuovo il passo corrente.
+    func notUnderstood() {
+        guard !isBusy, !steps.isEmpty else { return }
+        submit("Non ho capito il passo \(stepIndex + 1): spiegamelo in un altro modo, più semplice.", withScreen: false)
+    }
+
+    func newConversation() {
+        task?.cancel()
+        task = nil
+        voice.stop()
+        let current = engine
+        engine = nil
+        if let current { Task { await current.reset() } }
+        isBusy = false
+        mood = .contento
+        say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+        question = ""
+        lastQuestion = nil
+        steps = []
+        stepIndex = 0
+        attachScreen = false
+    }
+
+    private func submit(_ text: String, withScreen: Bool) {
+        guard !isBusy else { return }
+        isBusy = true
+        mood = withScreen ? .guardo : .penso
+        task = Task { [weak self] in
+            await self?.run(text, withScreen: withScreen)
+        }
+    }
+
+    private func run(_ text: String, withScreen: Bool) async {
+        defer { isBusy = false }
+        guard let engine = makeEngine() else {
+            showActivation(nil)
+            return
+        }
+        var screenshot: Data?
+        if withScreen { screenshot = await ScreenGrabber.captureJPEG() }
+        if Task.isCancelled { return }
+        do {
+            let reply = try await engine.ask(text, screenshotJPEG: screenshot)
+            if Task.isCancelled { return }
+            mood = reply.mood
+            say = reply.say
+            steps = reply.steps
+            stepIndex = 0
+            var spoken = reply.say
+            if let first = reply.steps.first { spoken += " " + first.text }
+            speakIfNeeded(spoken)
+        } catch {
+            if Task.isCancelled { return }
+            handle(error)
+        }
+    }
+
+    private func handle(_ error: any Error) {
+        let message = (error as? AssistantError)?.errorDescription ?? error.localizedDescription
+        mood = .scusa
+        say = message
+        steps = []
+        stepIndex = 0
+        if let assistantError = error as? AssistantError {
+            switch assistantError {
+            case .missingKey, .invalidKey:
+                showActivation(message)
+                return
+            default: break
+            }
+        }
+        speakIfNeeded(message)
+    }
+
+    private func showActivation(_ note: String?) {
+        engine = nil
+        hasKey = false
+        activationNote = note
+    }
+
+    private func makeEngine() -> AssistantEngine? {
+        if let engine { return engine }
+        guard let key = AssistantKeychain.read() else { return nil }
+        let created = AssistantEngine(
+            apiKey: key,
+            facts: MacFactsCollector.collect(),
+            transport: URLSessionAssistantTransport()
+        )
+        engine = created
+        return created
+    }
+
+    // MARK: Azioni dei passi
+
+    func perform(_ action: AssistantAction) {
+        switch action {
+        case let .openSettings(pane):
+            if let url = AssistantSettingsPanes.url(for: pane) {
+                NSWorkspace.shared.open(url)
+            } else {
+                notFound("quel pannello delle Impostazioni")
+                return
+            }
+        case let .openApp(name):
+            guard let url = appURL(named: name) else {
+                notFound("l'app «\(name)»")
+                return
+            }
+            NSWorkspace.shared.open(url)
+        case let .openFolder(folder):
+            guard let url = folderURL(folder) else {
+                notFound("quella cartella")
+                return
+            }
+            NSWorkspace.shared.open(url)
+        case let .openWebPage(url):
+            NSWorkspace.shared.open(url)
+        }
+        mood = .occhiolino
+    }
+
+    private func notFound(_ what: String) {
+        mood = .scusa
+        say = "Non riesco ad aprire \(what). Provaci tu, seguendo il passo."
+    }
+
+    private func appURL(named name: String) -> URL? {
+        let base = name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+        let folders = ["/Applications", "/System/Applications", "/System/Applications/Utilities"]
+        for folder in folders {
+            let url = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(base + ".app")
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    private func folderURL(_ folder: AssistantFolder) -> URL? {
+        switch folder {
+        case .download: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        case .documenti: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        case .scrivania: FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+        case .immagini: FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        case .applicazioni: FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
+        }
+    }
+
+    // MARK: Chiave
+
+    @discardableResult
+    func saveKey(_ key: String) -> Bool {
+        guard AssistantKeychain.save(key) else {
+            activationNote = "Non sono riuscito a salvare la chiave. Controlla di averla incollata per intero."
+            return false
+        }
+        engine = nil
+        hasKey = true
+        activationNote = nil
+        mood = .contento
+        say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
+        return true
+    }
+
+    func removeKey() {
+        AssistantKeychain.delete()
+        engine = nil
+        hasKey = false
+        activationNote = nil
+    }
+
+    private func speakIfNeeded(_ text: String) {
+        if speaksAloud { voice.speak(text) }
+    }
+}

@@ -1,0 +1,85 @@
+import Testing
+import Foundation
+@testable import MascaMagicCore
+
+struct AssistantReplyParserTests {
+    let pulito = #"""
+    {"umore":"capito","frase":"Ecco!","passi":[
+      {"testo":"Apri il Wi-Fi","dettaglio":"Si apre una finestra","azione":{"tipo":"impostazioni","valore":"wifi","etichetta":"Sì, aprila tu"}},
+      {"testo":"Premi il tasto blu"}]}
+    """#
+
+    @Test func jsonPulito() {
+        let r = AssistantReplyParser.parse(pulito)
+        #expect(r.mood == .capito)
+        #expect(r.say == "Ecco!")
+        #expect(r.steps.count == 2)
+        #expect(r.steps[0].id == 1)
+        #expect(r.steps[1].id == 2)
+        #expect(r.steps[0].action == .openSettings(pane: "wifi"))
+        #expect(r.steps[0].actionLabel == "Sì, aprila tu")
+        #expect(r.steps[0].detail == "Si apre una finestra")
+        #expect(r.steps[1].action == nil)
+    }
+
+    @Test func jsonDentroBloccoCodice() {
+        let r = AssistantReplyParser.parse("Ecco:\n```json\n\(pulito)\n```\nCiao")
+        #expect(r.mood == .capito)
+        #expect(r.steps.count == 2)
+    }
+
+    @Test func testoLiberoDiventaLaFrase() {
+        let r = AssistantReplyParser.parse("  Ciao, non so cosa dire.  ")
+        #expect(r.mood == .contento)
+        #expect(r.say == "Ciao, non so cosa dire.")
+        #expect(r.steps.isEmpty)
+    }
+
+    @Test func jsonRottoDiventaLaFrase() {
+        let r = AssistantReplyParser.parse("{ non json }")
+        #expect(r.say == "{ non json }")
+        #expect(r.steps.isEmpty)
+    }
+
+    @Test func umoreIgnotoOMancanteDiventaContento() {
+        #expect(AssistantReplyParser.parse(#"{"umore":"furioso","frase":"x"}"#).mood == .contento)
+        #expect(AssistantReplyParser.parse(#"{"frase":"x"}"#).mood == .contento)
+    }
+
+    @Test func passiSenzaTestoScartatiEIdProgressivi() {
+        let r = AssistantReplyParser.parse(#"{"frase":"x","passi":[{"dettaglio":"no"},{"testo":"uno"},{"testo":""},{"testo":"due"}]}"#)
+        #expect(r.steps.map(\.text) == ["uno", "due"])
+        #expect(r.steps.map(\.id) == [1, 2])
+    }
+
+    @Test func azioniValideConEtichettaPredefinita() {
+        let r = AssistantReplyParser.parse(#"""
+        {"frase":"x","passi":[
+         {"testo":"a","azione":{"tipo":"app","valore":"Safari"}},
+         {"testo":"b","azione":{"tipo":"cartella","valore":"download"}},
+         {"testo":"c","azione":{"tipo":"pagina","valore":"https://support.apple.com/it-it/guide/mac-help"}}]}
+        """#)
+        #expect(r.steps[0].action == .openApp(name: "Safari"))
+        #expect(r.steps[0].actionLabel == "Sì, aprilo tu")
+        #expect(r.steps[1].action == .openFolder(.download))
+        #expect(r.steps[2].action == .openWebPage(URL(string: "https://support.apple.com/it-it/guide/mac-help")!))
+    }
+
+    @Test func azioniNonValideDiventanoNil() {
+        let r = AssistantReplyParser.parse(#"""
+        {"frase":"x","passi":[
+         {"testo":"a","azione":{"tipo":"impostazioni","valore":"inesistente"}},
+         {"testo":"b","azione":{"tipo":"cartella","valore":"cestino"}},
+         {"testo":"c","azione":{"tipo":"pagina","valore":"http://support.apple.com"}},
+         {"testo":"d","azione":{"tipo":"boh","valore":"x"}}]}
+        """#)
+        #expect(r.steps.count == 4)
+        #expect(r.steps.allSatisfy { $0.action == nil && $0.actionLabel == nil })
+    }
+
+    @Test func pannelliImpostazioniCompleti() {
+        #expect(AssistantSettingsPanes.urls.count == 22)
+        #expect(AssistantSettingsPanes.url(for: "wifi")?.absoluteString == "x-apple.systempreferences:com.apple.wifi-settings-extension")
+        #expect(AssistantSettingsPanes.url(for: "xx") == nil)
+    }
+}
