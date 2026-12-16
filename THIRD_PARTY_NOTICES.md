@@ -77,6 +77,7 @@ Non è collegato al codice dell'app. Viene scaricato così com'è, già compilat
   è su https://www.gnu.org/licenses/gpl-3.0.html. Per effetto di questa licenza il programma
   `mascamagic-voce` nel suo insieme si ridistribuisce alle condizioni della GPL 3; i sorgenti
   corrispondenti sono quelli pubblici di sherpa-onnx v1.13.8 e delle sue dipendenze, agli indirizzi qui sopra.
-- **Kokoro-82M** v1.0 (modello della voce, nella conversione di sherpa-onnx `kokoro-int8-multi-lang-v1_0`)
-  — licenza Apache 2.0 — https://huggingface.co/hexgrad/Kokoro-82M. La voce di MascaMagic è una miscela
-  delle voci `im_nicola` e `am_puck` del modello (`Strumenti/voce/prepara_voce.py`).
+- **Piper**, voce italiana «paola» (qualità media), nella conversione di sherpa-onnx
+  `vits-piper-it_IT-paola-medium` — Piper ha licenza MIT (https://github.com/rhasspy/piper); la voce è
+  addestrata sul set di dati https://huggingface.co/datasets/paolapersico1/Voice-Dataset-Italian, la cui
+  licenza è indicata a quell'indirizzo e **va verificata prima di una release pubblica**.

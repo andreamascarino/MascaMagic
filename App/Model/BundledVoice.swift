@@ -3,23 +3,22 @@ import Foundation
 
 /// La voce propria di MascaMagic: un bambino mago allegro, inclusa nell'app.
 ///
-/// Il motore è un programma a parte (`mascamagic-voce`, cioè `sherpa-onnx-offline-tts` con il
-/// modello libero Kokoro) che sta in `Contents/Resources/Voce` e viene avviato per ogni frase:
-/// scrive un file audio che l'app poi riproduce. La voce scelta da Andrea («Maschietto C») è
-/// una miscela preparata alla costruzione del DMG (`Strumenti/voce/prepara_voce.py`); qui si
-/// aggiungono il tono più alto e il passo svelto. Se la cartella non c'è (build senza voce)
+/// Il motore è un programma a parte (`mascamagic-voce`, cioè `sherpa-onnx-offline-tts` con la
+/// voce libera Piper «paola») che sta in `Contents/Resources/Voce` e viene avviato per ogni
+/// frase: scrive un file audio che l'app poi riproduce. È la voce scelta da Andrea
+/// («Paola calma, meno acuta», 16/12/2026) perché parte in meno di un secondo e si capisce
+/// bene: qui si aggiungono il tono un po' più alto e il passo calmo. Se la cartella non c'è (build senza voce)
 /// o il motore fallisce, `HatVoice` ripiega sulla voce del Mac.
 @MainActor
 final class BundledVoice {
-    /// Di quanto si alza il tono: 3 semitoni.
-    nonisolated private static let pitch = 1.189207
+    /// Di quanto si alza il tono: 2 semitoni.
+    nonisolated private static let pitch = 1.122462
     /// Velocità finale del parlato rispetto al naturale.
-    nonisolated private static let tempo = 1.15
+    nonisolated private static let tempo = 0.88
 
     private struct Files: Sendable {
         let helper: URL
         let model: URL
-        let voices: URL
         let tokens: URL
         let data: URL
     }
@@ -28,13 +27,12 @@ final class BundledVoice {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Voce", isDirectory: true) else { return nil }
         let files = Files(
             helper: folder.appendingPathComponent("mascamagic-voce"),
-            model: folder.appendingPathComponent("model.onnx"),
-            voices: folder.appendingPathComponent("voce-mascamagic.bin"),
+            model: folder.appendingPathComponent("voce.onnx"),
             tokens: folder.appendingPathComponent("tokens.txt"),
             data: folder.appendingPathComponent("espeak-ng-data", isDirectory: true)
         )
         let manager = FileManager.default
-        let all = [files.helper, files.model, files.voices, files.tokens, files.data]
+        let all = [files.helper, files.model, files.tokens, files.data]
         return all.allSatisfy { manager.fileExists(atPath: $0.path) } ? files : nil
     }()
 
@@ -168,18 +166,16 @@ final class BundledVoice {
         await Task.detached(priority: .userInitiated) { () -> URL? in
             let output = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mascamagic-voce-\(UUID().uuidString).wav")
-            let threads = min(max(ProcessInfo.processInfo.activeProcessorCount - 2, 2), 8)
-            // Il motore parla un po' più piano di quanto serve: alzando il tono accelera anche.
+            let threads = min(max(ProcessInfo.processInfo.activeProcessorCount - 2, 2), 4)
+            // Alzando il tono il parlato accelera: il motore parla più piano per compensare.
             let lengthScale = pitch / tempo
             let process = Process()
             process.executableURL = files.helper
             process.arguments = [
-                "--kokoro-model=\(files.model.path)",
-                "--kokoro-voices=\(files.voices.path)",
-                "--kokoro-tokens=\(files.tokens.path)",
-                "--kokoro-data-dir=\(files.data.path)",
-                "--kokoro-lang=it",
-                "--kokoro-length-scale=\(String(format: "%.3f", lengthScale))",
+                "--vits-model=\(files.model.path)",
+                "--vits-tokens=\(files.tokens.path)",
+                "--vits-data-dir=\(files.data.path)",
+                "--vits-length-scale=\(String(format: "%.3f", lengthScale))",
                 "--num-threads=\(threads)",
                 "--output-filename=\(output.path)",
                 sentence,
