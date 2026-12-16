@@ -3,6 +3,21 @@ import Foundation
 /// Espressioni del cappello.
 public enum HatMood: String, Sendable, CaseIterable, Codable {
     case contento, penso, capito, occhiolino, scusa, sorpreso, guardo, fatto
+    case dubbio, attenzione, grazie, ridere, magia, ciao, leggo, attesa, dormo, ascolto, parlo, senzaRete
+
+    /// Gli umori che il modello può scegliere; gli altri li decide l'app.
+    public static let perIlModello: [HatMood] = [
+        .contento, .penso, .capito, .occhiolino, .scusa, .sorpreso,
+        .fatto, .dubbio, .attenzione, .grazie, .ridere, .magia
+    ]
+
+    /// Vero se in questo umore il cappello ha gli occhiali sugli occhi.
+    public var portaGliOcchiali: Bool {
+        switch self {
+        case .leggo, .attesa, .parlo, .scusa, .sorpreso, .senzaRete, .attenzione: true
+        default: false
+        }
+    }
 }
 
 /// Cartelle che il cappello può aprire.

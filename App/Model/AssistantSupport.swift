@@ -223,22 +223,69 @@ enum ScreenGrabber {
 
 // MARK: - Voce
 
+/// Riceve gli eventi del sintetizzatore. Classe NSObject separata: i metodi sono
+/// `nonisolated` e rimandano tutto al MainActor attraverso la callback.
+private final class HatVoiceDelegate: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+    let fineParlato: @Sendable (ObjectIdentifier) -> Void
+
+    init(fineParlato: @escaping @Sendable (ObjectIdentifier) -> Void) {
+        self.fineParlato = fineParlato
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        fineParlato(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        fineParlato(ObjectIdentifier(utterance))
+    }
+}
+
 /// Voce italiana del cappello.
 @MainActor
 final class HatVoice {
     private let synthesizer = AVSpeechSynthesizer()
+    private var delegate: HatVoiceDelegate?
+    /// Frasi ancora in corso o in cancellazione (tenute vive finché non arriva la loro fine).
+    private var inCorso: [ObjectIdentifier: AVSpeechUtterance] = [:]
+    private var correnteID: ObjectIdentifier?
+    /// Chiamata quando la frase corrente finisce di essere letta (non quando viene interrotta da noi).
+    var onFinish: (@MainActor () -> Void)?
 
-    func speak(_ text: String) {
+    init() {
+        let d = HatVoiceDelegate { [weak self] id in
+            Task { @MainActor in self?.terminata(id) }
+        }
+        delegate = d
+        synthesizer.delegate = d
+    }
+
+    /// Restituisce vero se la lettura è partita.
+    @discardableResult
+    func speak(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
+        correnteID = nil
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = AVSpeechSynthesisVoice(language: "it-IT")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        let id = ObjectIdentifier(utterance)
+        inCorso[id] = utterance
+        correnteID = id
         synthesizer.speak(utterance)
+        return true
     }
 
     func stop() {
+        correnteID = nil
         synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    private func terminata(_ id: ObjectIdentifier) {
+        inCorso[id] = nil
+        guard correnteID == id else { return }
+        correnteID = nil
+        onFinish?()
     }
 }

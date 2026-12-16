@@ -8,7 +8,7 @@ import Observation
 final class AssistantModel {
     // MARK: Stato visibile
 
-    var mood: HatMood = .contento
+    var mood: HatMood = .ciao
     /// Frase del cappello, mostrata sotto il disegno.
     var say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
     /// Testo del campo di scrittura.
@@ -23,7 +23,10 @@ final class AssistantModel {
     var speaksAloud: Bool {
         didSet {
             UserDefaults.standard.set(speaksAloud, forKey: Self.speaksKey)
-            if !speaksAloud { voice.stop() }
+            if !speaksAloud {
+                voice.stop()
+                if mood == .parlo { mood = baseMood }
+            }
         }
     }
     /// Se vero, la prossima domanda allega la schermata.
@@ -38,11 +41,89 @@ final class AssistantModel {
     @ObservationIgnored private var engine: AssistantEngine?
     @ObservationIgnored private let voice = HatVoice()
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Umore «di fondo»: quello dell'ultima risposta, a cui si torna dopo parlato e attese.
+    @ObservationIgnored private var baseMood: HatMood = .contento
+    @ObservationIgnored private var waitTask: Task<Void, Never>?
+    @ObservationIgnored private var greetTask: Task<Void, Never>?
+    @ObservationIgnored private var idleTask: Task<Void, Never>?
+
+    private static let greetDelay: Duration = .milliseconds(2500)
+    private static let idleDelay: Duration = .seconds(90)
 
     init() {
         self.hasKey = AssistantKeychain.read() != nil
         let defaults = UserDefaults.standard
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
+        voice.onFinish = { [weak self] in self?.voiceFinished() }
+        greet()
+        restartIdleTimer()
+    }
+
+    // MARK: Umore
+
+    /// Imposta l'umore «di fondo» e lo mostra.
+    private func show(_ newMood: HatMood) {
+        baseMood = newMood
+        mood = newMood
+    }
+
+    /// Saluto all'apertura: dopo 2,5 s, se non è successo altro, il cappello torna contento.
+    private func greet() {
+        baseMood = .contento
+        mood = .ciao
+        greetTask?.cancel()
+        greetTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.greetDelay)
+            guard !Task.isCancelled, let self, self.mood == .ciao else { return }
+            self.mood = self.baseMood
+        }
+    }
+
+    /// Qualsiasi interazione: sveglia il cappello e riparte il conto del riposo.
+    private func markActivity() {
+        greetTask?.cancel()
+        if mood == .dormo || mood == .ciao { show(.contento) }
+        restartIdleTimer()
+    }
+
+    private func restartIdleTimer() {
+        idleTask?.cancel()
+        idleTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.idleDelay)
+            guard !Task.isCancelled, let self else { return }
+            if !self.isBusy, self.steps.isEmpty, self.mood != .parlo {
+                self.mood = .dormo
+            }
+        }
+    }
+
+    /// Durante l'attesa: penso, dopo 4 s leggo, dopo altri 6 s attesa.
+    private func startWaiting(withScreen: Bool) {
+        waitTask?.cancel()
+        if withScreen {
+            mood = .guardo
+            return
+        }
+        mood = .penso
+        waitTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let self, self.isBusy else { return }
+            self.mood = .leggo
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, self.isBusy else { return }
+            self.mood = .attesa
+        }
+    }
+
+    private func stopWaiting() {
+        waitTask?.cancel()
+        waitTask = nil
+    }
+
+    /// La voce ha finito di leggere: il cappello torna all'umore della risposta.
+    private func voiceFinished() {
+        if mood == .parlo { mood = baseMood }
+        restartIdleTimer()
     }
 
     // MARK: Domande
@@ -50,12 +131,13 @@ final class AssistantModel {
     /// Invia la domanda scritta nel campo.
     func ask() {
         guard canAsk else { return }
+        markActivity()
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let wantsScreen = attachScreen
 
         if wantsScreen && !ScreenGrabber.hasPermission() {
             ScreenGrabber.requestPermission()
-            mood = .scusa
+            show(.scusa)
             say = "Per guardare lo schermo mi serve il permesso. Vai in Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio, attiva MascaMagic, poi chiudi e riapri l'app. Se vuoi, intanto puoi rifare la domanda senza lo schermo."
             speakIfNeeded(say)
             return
@@ -69,12 +151,13 @@ final class AssistantModel {
     /// Passa al passo successivo; dopo l'ultimo il cappello festeggia.
     func nextStep() {
         guard !isBusy, !steps.isEmpty else { return }
+        markActivity()
         if stepIndex + 1 < steps.count {
             stepIndex += 1
-            mood = .contento
+            show(.contento)
             speakIfNeeded(steps[stepIndex].text)
         } else {
-            mood = .fatto
+            show(.fatto)
             say = "Fatto! Bravo."
             steps = []
             stepIndex = 0
@@ -85,18 +168,21 @@ final class AssistantModel {
     /// Chiede al cappello di spiegare di nuovo il passo corrente.
     func notUnderstood() {
         guard !isBusy, !steps.isEmpty else { return }
+        markActivity()
         submit("Non ho capito il passo \(stepIndex + 1): spiegamelo in un altro modo, più semplice.", withScreen: false)
     }
 
     func newConversation() {
         task?.cancel()
         task = nil
+        stopWaiting()
         voice.stop()
         let current = engine
         engine = nil
         if let current { Task { await current.reset() } }
         isBusy = false
-        mood = .contento
+        greet()
+        restartIdleTimer()
         say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
         question = ""
         lastQuestion = nil
@@ -108,14 +194,18 @@ final class AssistantModel {
     private func submit(_ text: String, withScreen: Bool) {
         guard !isBusy else { return }
         isBusy = true
-        mood = withScreen ? .guardo : .penso
+        startWaiting(withScreen: withScreen)
         task = Task { [weak self] in
             await self?.run(text, withScreen: withScreen)
         }
     }
 
     private func run(_ text: String, withScreen: Bool) async {
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            stopWaiting()
+            restartIdleTimer()
+        }
         guard let engine = makeEngine() else {
             showActivation(nil)
             return
@@ -126,7 +216,8 @@ final class AssistantModel {
         do {
             let reply = try await engine.ask(text, screenshotJPEG: screenshot)
             if Task.isCancelled { return }
-            mood = reply.mood
+            stopWaiting()
+            show(reply.mood)
             say = reply.say
             steps = reply.steps
             stepIndex = 0
@@ -141,7 +232,11 @@ final class AssistantModel {
 
     private func handle(_ error: any Error) {
         let message = (error as? AssistantError)?.errorDescription ?? error.localizedDescription
-        mood = .scusa
+        if let assistantError = error as? AssistantError, case .network = assistantError {
+            show(.senzaRete)
+        } else {
+            show(.scusa)
+        }
         say = message
         steps = []
         stepIndex = 0
@@ -200,11 +295,12 @@ final class AssistantModel {
         case let .openWebPage(url):
             NSWorkspace.shared.open(url)
         }
-        mood = .occhiolino
+        show(.occhiolino)
+        markActivity()
     }
 
     private func notFound(_ what: String) {
-        mood = .scusa
+        show(.scusa)
         say = "Non riesco ad aprire \(what). Provaci tu, seguendo il passo."
     }
 
@@ -239,7 +335,7 @@ final class AssistantModel {
         engine = nil
         hasKey = true
         activationNote = nil
-        mood = .contento
+        show(.contento)
         say = "Ciao! Sono il Cappello. Chiedimi qualcosa sul Mac."
         return true
     }
@@ -252,6 +348,6 @@ final class AssistantModel {
     }
 
     private func speakIfNeeded(_ text: String) {
-        if speaksAloud { voice.speak(text) }
+        if speaksAloud, voice.speak(text) { mood = .parlo }
     }
 }

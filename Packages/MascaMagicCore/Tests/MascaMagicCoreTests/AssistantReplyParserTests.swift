@@ -46,6 +46,27 @@ struct AssistantReplyParserTests {
         #expect(AssistantReplyParser.parse(#"{"frase":"x"}"#).mood == .contento)
     }
 
+    @Test func umoriPerIlModelloVengonoAccettati() {
+        for umore in HatMood.perIlModello {
+            let r = AssistantReplyParser.parse(#"{"umore":"\#(umore.rawValue)","frase":"x"}"#)
+            #expect(r.mood == umore)
+        }
+        #expect(AssistantReplyParser.parse(#"{"umore":"Dubbio","frase":"x"}"#).mood == .dubbio)
+    }
+
+    @Test func umoriDecisiDallAppVengonoIgnorati() {
+        for umore in [HatMood.ciao, .leggo, .attesa, .dormo, .ascolto, .parlo, .senzaRete, .guardo] {
+            let r = AssistantReplyParser.parse(#"{"umore":"\#(umore.rawValue)","frase":"x"}"#)
+            #expect(r.mood == .contento)
+        }
+    }
+
+    @Test func occhialiSoloNeiVentiPrevisti() {
+        let con: Set<HatMood> = [.leggo, .attesa, .parlo, .scusa, .sorpreso, .senzaRete, .attenzione]
+        for umore in HatMood.allCases { #expect(umore.portaGliOcchiali == con.contains(umore)) }
+        #expect(HatMood.allCases.count == 20)
+    }
+
     @Test func passiSenzaTestoScartatiEIdProgressivi() {
         let r = AssistantReplyParser.parse(#"{"frase":"x","passi":[{"dettaglio":"no"},{"testo":"uno"},{"testo":""},{"testo":"due"}]}"#)
         #expect(r.steps.map(\.text) == ["uno", "due"])

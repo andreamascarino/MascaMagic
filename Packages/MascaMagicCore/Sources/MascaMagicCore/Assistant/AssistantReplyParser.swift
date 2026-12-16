@@ -16,7 +16,8 @@ public enum AssistantReplyParser {
               case .object = json
         else { return ripiego }
 
-        let umore = json["umore"]?.stringValue.flatMap { HatMood(rawValue: $0.lowercased()) } ?? .contento
+        let umore = json["umore"]?.stringValue.flatMap { HatMood(rawValue: $0.lowercased()) }
+            .flatMap { HatMood.perIlModello.contains($0) ? $0 : nil } ?? .contento
         let frase = json["frase"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         var passi: [AssistantStep] = []
