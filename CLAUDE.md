@@ -18,7 +18,7 @@ Fonti di verità: [VISION.md](VISION.md) (cosa e perché), [ROADMAP.md](ROADMAP.
 ## Struttura
 ```
 App/                         app SwiftUI: inizio a tre tasti (HomeView), ScanView, ConvertView, SearchView; stile in Views/Theme.swift
-  Model/                     AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), MailComposer
+  Model/                     AppModel, ConvertModel, DocumentTools (Vision, conversioni PDF/Word, archivio), ExternalConverters (Pages, Numbers, Keynote, LibreOffice), MailComposer
 Packages/MascaScanCore/      logica e test
   Sources/MascaScanCore/
     Models/                  ScannerDevice, ScanSettings, ScannedPage, ScanError
@@ -28,7 +28,7 @@ Packages/MascaScanCore/      logica e test
     ESCL/                    ESCLCapabilities, ESCLStatus, ESCLScanRequest, ESCLClient, ESCLScanEngine, ESCLDiscovery, BonjourESCLBrowser
     ImageCapture/            ImageCaptureScanEngine (solo macOS), ImageCaptureMapping (logica pura)
     Settings/                ScanPreferences
-    Library/                 DocumentIndex (archivio JSON dei documenti salvati, ricerca), TextReflow (testo dei PDF in paragrafi)
+    Library/                 DocumentIndex (archivio JSON dei documenti salvati, ricerca), TextReflow (testo dei PDF in paragrafi), ConversionFormats (estensioni convertibili in PDF e strada per ognuna)
     Discovery/               UnifiedDiscovery (unione per physicalKey e alias, priorità, ripiego automatico)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
@@ -75,7 +75,7 @@ project.yml                  XcodeGen
 - La schermata di scansione conserva l'impianto di sempre (anteprima, colonna opzioni, barra in basso): cambiano solo misure e stile.
 - Barra in basso della scansione: i tasti non si spostano mai. Stato e avanzamento stanno in una riga sopra i tasti; «Annulla» prende il posto di «Scansiona». Le opzioni si aprono dentro il riquadro (niente menu di sistema, che ad Andrea stonano).
 - Miniature: clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
-- Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt). Excel non è supportato. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
+- Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt, md, tex: coprono anche WordCraft di ArtCraft, che salva in docx). Pages, Numbers e Keynote, più Excel e PowerPoint, si fanno aprire ed esportare all'app Apple con AppleScript via `osascript` (`ExternalConverter`, serve `NSAppleEventsUsageDescription`; l'app si cerca per identificativo nuovo `com.apple.Pages` e vecchio `com.apple.iWork.Pages`); fogli e presentazioni di OpenOffice (ods, odp…) passano da `soffice --headless` se LibreOffice è installato. Se il programma manca l'errore dice quale serve. L'elenco delle estensioni e la scelta della strada stanno in `ConversionFormats` (pacchetto, con test). Più documenti insieme diventano un solo PDF. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
 - Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaScan/documenti.json`.
 - Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.
 
