@@ -15,6 +15,10 @@ on:
         description: "Id di un'esecuzione Release già riuscita da cui prendere il DMG, senza ricostruirlo"
         required: false
         default: ""
+      runner:
+        description: "Macchina di GitHub per la build (macos-15 oppure macos-15-intel quando la coda è ferma)"
+        required: false
+        default: "macos-15"
 
 env:
   XCODE_VERSION: "16.4"
@@ -23,7 +27,7 @@ jobs:
   dmg:
     name: DMG universale
     if: ${{ inputs.da_esecuzione == '' }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
       - name: Seleziona Xcode ${{ env.XCODE_VERSION }}
