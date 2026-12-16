@@ -58,7 +58,7 @@ final class ConvertModel {
             panel.title = "Scegli il documento da trasformare in PDF"
             panel.allowsMultipleSelection = true
             panel.allowedContentTypes = DocumentConverter.pdfSourceTypes
-            panel.message = "Puoi scegliere più foto insieme: diventano un solo PDF."
+            panel.message = "Puoi scegliere più file insieme: diventano un solo PDF."
         case .toWord:
             panel.title = "Scegli il PDF da cui recuperare il testo"
             panel.allowsMultipleSelection = false
