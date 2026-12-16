@@ -18,6 +18,8 @@ final class AssistantModel {
     var stepIndex = 0
     private(set) var isBusy = false
     private(set) var hasKey: Bool
+    /// Vero mentre si crea la copia personale per un altro Mac.
+    private(set) var isPreparingCopy = false
     /// Avviso mostrato nella schermata di attivazione (chiave rifiutata, salvataggio fallito).
     private(set) var activationNote: String?
     var speaksAloud: Bool {
@@ -51,6 +53,10 @@ final class AssistantModel {
     private static let idleDelay: Duration = .seconds(90)
 
     init() {
+        // Copia personale: la chiave arriva dentro l'app e va nel Portachiavi al primo avvio.
+        if AssistantKeychain.read() == nil, let embedded = PersonalCopy.embeddedKey() {
+            AssistantKeychain.save(embedded)
+        }
         self.hasKey = AssistantKeychain.read() != nil
         let defaults = UserDefaults.standard
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
@@ -345,6 +351,48 @@ final class AssistantModel {
         engine = nil
         hasKey = false
         activationNote = nil
+    }
+
+    // MARK: Copia per un altro Mac
+
+    /// Crea «MascaMagic-personale.dmg» con dentro la chiave: sull'altro Mac il cappello è già attivo.
+    func preparePersonalCopy() {
+        guard !isPreparingCopy else { return }
+        guard let key = AssistantKeychain.read() else {
+            Self.inform(
+                "Prima attiva il cappello su questo Mac",
+                "Apri «Chiedi al cappello», incolla la chiave e poi riprova."
+            )
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = "Copia per un altro Mac"
+        panel.message = "La copia contiene la tua chiave: tienila per te e non pubblicarla."
+        panel.nameFieldStringValue = "MascaMagic-personale.dmg"
+        panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        isPreparingCopy = true
+        Task { [weak self] in
+            let failure = await PersonalCopy.build(key: key, to: destination)
+            self?.isPreparingCopy = false
+            if let failure {
+                Self.inform("La copia non è riuscita", failure)
+            } else {
+                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                Self.inform(
+                    "Copia pronta",
+                    "Mettila su una chiavetta USB e aprila sull'altro Mac: trascina MascaMagic in Applicazioni e il cappello è già attivo. Contiene la tua chiave: non mandarla per posta e non pubblicarla."
+                )
+            }
+        }
+    }
+
+    private static func inform(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "Va bene")
+        alert.runModal()
     }
 
     private func speakIfNeeded(_ text: String) {

@@ -43,6 +43,12 @@ struct MascaMagicApp: App {
                 Divider()
                 Button("Cerca di nuovo gli scanner") { model.searchAgain() }
             }
+            CommandMenu("Cappello") {
+                Button(model.assistant.isPreparingCopy ? "Sto preparando la copia…" : "Prepara una copia per un altro Mac…") {
+                    model.assistant.preparePersonalCopy()
+                }
+                .disabled(model.assistant.isPreparingCopy)
+            }
             CommandMenu("Diagnostica") {
                 Toggle("Modalità diagnostica", isOn: Binding(
                     get: { model.isDiagnosticsOn },
