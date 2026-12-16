@@ -208,8 +208,26 @@ enum ScreenGrabber {
         CGPreflightScreenCaptureAccess()
     }
 
+    /// Chiede il permesso e apre il pannello giusto delle Impostazioni.
+    ///
+    /// Con la firma ad hoc ogni nuova versione dell'app è, per macOS, un'app diversa: il permesso
+    /// dato alla versione di prima resta in elenco acceso ma non vale più. Per questo prima si
+    /// cancella la voce vecchia (`tccutil reset`, solo per questa app e solo per lo schermo),
+    /// così macOS lo richiede da capo e l'interruttore che si accende è quello buono.
+    @MainActor
     static func requestPermission() {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let reset = Process()
+            reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            reset.arguments = ["reset", "ScreenCapture", bundleID]
+            reset.standardOutput = FileHandle.nullDevice
+            reset.standardError = FileHandle.nullDevice
+            if (try? reset.run()) != nil { reset.waitUntilExit() }
+        }
         _ = CGRequestScreenCaptureAccess()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// Schermata dello schermo principale in JPEG (lato lungo al massimo 1568 px); `nil` se non riesce.

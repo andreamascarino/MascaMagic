@@ -121,7 +121,7 @@ private struct HomeWideTile: View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         Button(action: action) {
             HStack(spacing: 22) {
-                HatView(mood: .contento)
+                HatView(mood: .contento, isCrazy: isHovering)
                     .frame(width: 84, height: 84)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)

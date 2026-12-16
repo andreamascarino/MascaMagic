@@ -5,12 +5,16 @@ import SwiftUI
 struct HatView: View {
     let mood: HatMood
     var isThinking: Bool = false
+    /// Quando ci si passa sopra con il mouse: ride e si agita come un matto.
+    var isCrazy: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Il TimelineView gira solo quando serve: pensiero, attesa (C che girano), sonno (respiro).
-        let animated = (isThinking || mood == .attesa || mood == .dormo) && !reduceMotion
+        let mood = isCrazy ? HatMood.ridere : self.mood
+        let crazy = isCrazy && !reduceMotion
+        let animated = (isThinking || crazy || mood == .attesa || mood == .dormo) && !reduceMotion
         let jumpHeight: CGFloat = mood == .fatto ? 0.12 : 0.05
         // Con «riduci movimento» il valore che fa partire il saltello non cambia mai.
         let trigger = reduceMotion ? 0 : (HatMood.allCases.firstIndex(of: mood) ?? 0)
@@ -20,8 +24,11 @@ struct HatView: View {
             let side = min(geo.size.width, geo.size.height)
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animated)) { context in
                 let t = context.date.timeIntervalSinceReferenceDate
-                let tilt = animated && isThinking ? sin(t * 2.2) * 4 : 0
-                let pulse = animated && isThinking ? 1 + 0.18 * sin(t * 4.5) : 1
+                let tilt = crazy ? sin(t * 17) * 13 + sin(t * 7.3) * 6 : (animated && isThinking ? sin(t * 2.2) * 4 : 0)
+                let wobble = crazy ? 1 + 0.07 * sin(t * 23) : 1
+                let hopX = crazy ? sin(t * 13) * 0.045 * side : 0
+                let hopY = crazy ? -abs(sin(t * 11)) * 0.08 * side : 0
+                let pulse = crazy ? 1 + 0.3 * sin(t * 15) : (animated && isThinking ? 1 + 0.18 * sin(t * 4.5) : 1)
                 let spin = animated && mood == .attesa ? (t * 220).truncatingRemainder(dividingBy: 360) : 0
                 let breath = animated && mood == .dormo ? 1 + 0.02 * sin(t * 1.6) : 1
                 HatDrawing(
@@ -34,6 +41,8 @@ struct HatView: View {
                 .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.35), value: mood)
                 .scaleEffect(x: 1, y: breath, anchor: .bottom)
                 .rotationEffect(.degrees(tilt))
+                .scaleEffect(wobble)
+                .offset(x: hopX, y: hopY)
             }
             .frame(width: side, height: side)
             .keyframeAnimator(initialValue: 0.0, trigger: trigger) { content, value in

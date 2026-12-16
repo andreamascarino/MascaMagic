@@ -147,8 +147,23 @@ final class AssistantModel {
         if wantsScreen && !ScreenGrabber.hasPermission() {
             ScreenGrabber.requestPermission()
             show(.scusa)
-            say = "Per guardare lo schermo mi serve il permesso. Vai in Impostazioni di Sistema > Privacy e sicurezza > Registrazione schermo e audio, attiva MascaMagic, poi chiudi e riapri l'app. Se vuoi, intanto puoi rifare la domanda senza lo schermo."
-            speakIfNeeded(say)
+            say = "Per guardare lo schermo mi serve il tuo permesso."
+            // La spiegazione va nel riquadro dei passi, dove c'è spazio e si legge per intero.
+            steps = [
+                AssistantStep(
+                    id: 1,
+                    text: "Nella finestra delle Impostazioni che ti ho aperto, accendi l'interruttore accanto a MascaMagic.",
+                    detail: "È l'elenco «Registrazione schermo e audio di sistema». Se MascaMagic non c'è ancora, premi il tasto + sotto l'elenco e sceglilo da Applicazioni."
+                ),
+                AssistantStep(
+                    id: 2,
+                    text: "Chiudi MascaMagic e riaprilo.",
+                    detail: "Il permesso vale dalla prossima apertura. Poi rifai la domanda con «Guarda il mio schermo»."
+                ),
+            ]
+            stepIndex = 0
+            lastQuestion = text
+            speakIfNeeded(say + " " + steps[0].text)
             return
         }
         question = ""

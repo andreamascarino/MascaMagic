@@ -14,6 +14,8 @@ struct AssistantView: View {
 
 private struct AssistantScreen: View {
     @Bindable var assistant: AssistantModel
+    /// Il mouse è sopra il personaggio: ride e si agita.
+    @State private var isTickled = false
     let goHome: () -> Void
 
     var body: some View {
@@ -55,11 +57,12 @@ private struct AssistantScreen: View {
 
     private var hatColumn: some View {
         VStack(spacing: 14) {
-            HatView(mood: assistant.mood, isThinking: assistant.isBusy)
-                .frame(width: 280, height: 280)
+            HatView(mood: assistant.mood, isThinking: assistant.isBusy, isCrazy: isTickled)
+                .frame(width: 240, height: 240)
+                .onHover { isTickled = $0 }
             ScrollView {
                 Text(assistant.say)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: assistant.say.count > 110 ? 17 : 20, weight: .bold))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
