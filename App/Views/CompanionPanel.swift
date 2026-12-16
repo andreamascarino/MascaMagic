@@ -49,7 +49,7 @@ final class CompanionPanel {
     }
 
     private func makePanel(_ model: AssistantModel) -> NSPanel {
-        let size = NSSize(width: 460, height: 330)
+        let size = NSSize(width: 520, height: 360)
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
@@ -66,9 +66,12 @@ final class CompanionPanel {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.appearance = NSAppearance(named: .aqua)
-        let content = CompanionContent(assistant: model) {
+        let content = CompanionContent(assistant: model) { [weak self] in
+            // Prima si chiude la finestrella, poi si riporta davanti MascaMagic.
+            self?.hide()
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
             NSApp.activate(ignoringOtherApps: true)
-            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            NSApp.windows.first { !($0 is NSPanel) && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
         }
         let hosting = FirstClickHostingView(rootView: content)
         hosting.frame = NSRect(origin: .zero, size: size)
@@ -118,26 +121,34 @@ private struct CompanionContent: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            HStack(spacing: 10) {
-                if let step = assistant.currentStep {
-                    let isLast = assistant.stepIndex + 1 >= assistant.steps.count
-                    if let action = step.action {
-                        Button { assistant.perform(action) } label: { Text(step.actionLabel ?? "Aprilo per me") }
-                            .buttonStyle(BigButtonStyle(kind: .primary, height: 48, fontSize: 16))
+            // Due righe: così ogni tasto ha lo spazio per la scritta intera.
+            VStack(spacing: 10) {
+                if let step = assistant.currentStep, let action = step.action {
+                    Button { assistant.perform(action) } label: {
+                        Text(step.actionLabel ?? "Aprilo per me").frame(maxWidth: .infinity)
                     }
-                    Button { assistant.nextStep() } label: { Text(isLast ? "Finito!" : "Fatto, e adesso?") }
-                        .buttonStyle(BigButtonStyle(kind: step.action == nil ? .primary : .secondary, height: 48, fontSize: 16))
+                    .buttonStyle(BigButtonStyle(kind: .primary, height: 48, fontSize: 17))
                 }
-                Spacer(minLength: 0)
-                Button(action: goBack) { Text("Torna a MascaMagic") }
-                    .buttonStyle(BigButtonStyle(height: 48, fontSize: 16))
+                HStack(spacing: 10) {
+                    if let step = assistant.currentStep {
+                        let isLast = assistant.stepIndex + 1 >= assistant.steps.count
+                        Button { assistant.nextStep() } label: {
+                            Text(isLast ? "Finito!" : "Fatto, e adesso?").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(BigButtonStyle(kind: step.action == nil ? .primary : .secondary, height: 48, fontSize: 17))
+                    }
+                    Button(action: goBack) {
+                        Text("Torna a MascaMagic").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BigButtonStyle(height: 48, fontSize: 17))
+                }
             }
             .disabled(assistant.isBusy)
         }
         .padding(.horizontal, 18)
         .padding(.top, 26)
         .padding(.bottom, 16)
-        .frame(width: 460, height: 330)
+        .frame(width: 520, height: 360)
         .background(Theme.ground)
         .preferredColorScheme(.light)
     }
