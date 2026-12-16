@@ -52,7 +52,8 @@ struct ConvertView: View {
     private var hint: String {
         switch convert.mode {
         case .toPDF:
-            "Vanno bene foto, PDF, documenti Word, testi e pagine web salvate. Più foto insieme diventano un solo PDF. L'originale resta com'è."
+            "Vanno bene foto, PDF, documenti di Word, Pages, OpenOffice e WordCraft, tabelle, presentazioni e pagine web salvate. "
+                + "Più file insieme diventano un solo PDF. L'originale resta com'è."
         case .toWord:
             "Si recupera il testo da modificare, anche da un PDF scansionato. L'impaginazione, le tabelle e le immagini non si conservano."
         }
