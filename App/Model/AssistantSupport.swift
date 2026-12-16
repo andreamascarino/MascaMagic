@@ -74,8 +74,37 @@ enum AssistantKeychain {
         SecItemDelete(baseQuery as CFDictionary)
         var item = baseQuery
         item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        item[kSecAttrLabel as String] = "MascaMagic, chiave del cappello"
+        if let access = openAccess() {
+            item[kSecAttrAccess as String] = access
+            if SecItemAdd(item as CFDictionary, nil) == errSecSuccess { return true }
+            // Se il Portachiavi rifiuta l'accesso aperto si ripiega su quello normale.
+            item[kSecAttrAccess as String] = nil
+            SecItemDelete(baseQuery as CFDictionary)
+        }
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    /// Accesso che non lega la voce alla firma dell'app.
+    ///
+    /// Con la firma ad hoc ogni nuova versione ha una firma diversa: una voce normale del
+    /// Portachiavi farebbe comparire, a ogni aggiornamento, la finestra di macOS che chiede
+    /// la password del Mac, e a un rifiuto l'app richiederebbe la chiave. Qui la lettura è
+    /// permessa senza richiesta; la chiave resta comunque cifrata nel Portachiavi dell'utente.
+    /// Le funzioni sono segnate come superate da Apple ma sono l'unica strada senza un
+    /// certificato di firma stabile.
+    private static func openAccess() -> SecAccess? {
+        var access: SecAccess?
+        guard SecAccessCreate("MascaMagic, chiave del cappello" as CFString, nil, &access) == errSecSuccess,
+              let access else { return nil }
+        guard let list = SecAccessCopyMatchingACLList(access, kSecACLAuthorizationDecrypt) as? [SecACL],
+              !list.isEmpty else { return nil }
+        for acl in list {
+            // Elenco delle applicazioni nullo = qualsiasi applicazione, senza richiesta.
+            guard SecACLSetContents(acl, nil, "MascaMagic, chiave del cappello" as CFString, []) == errSecSuccess
+            else { return nil }
+        }
+        return access
     }
 
     static func delete() {

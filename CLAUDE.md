@@ -86,7 +86,7 @@ project.yml                  XcodeGen
 - Modello `claude-opus-5-5`, effort `high`, senza streaming, `fallbacks: "default"`; ricerca web limitata a `support.apple.com`. Swift non ha un SDK ufficiale: richiesta HTTP diretta a `/v1/messages` (URLSession nell'app, `AssistantTransport` nel pacchetto per i test).
 - A ogni conversazione l'app allega i fatti del Mac (versione di macOS, modello, app, stampanti); mai dati personali. La schermata si allega solo se l'utente lo chiede (ScreenCaptureKit, escluse le finestre dell'app).
 - La risposta è un oggetto JSON (umore, frase, passi con azione facoltativa); il parser è tollerante e ripiega sul testo libero. Le azioni sono solo aperture innocue (pannello delle Impostazioni, app, cartella, pagina Apple) e partono solo quando l'utente preme il tasto.
-- La chiave dell'API sta solo nel Portachiavi del Mac (schermata di attivazione): **mai nel repo, nel DMG, nei log o in UserDefaults**.
+- La chiave dell'API sta solo nel Portachiavi del Mac (schermata di attivazione): **mai nel repo, nel DMG, nei log o in UserDefaults**. La voce (servizio `it.mascamagic.MascaMagic.assistente`, account `chiave-api`) è creata con accesso aperto, non legato alla firma: con la firma ad hoc ogni versione ha una firma diversa e macOS chiederebbe la password del Mac a ogni aggiornamento.
 - La cronologia inviata all'API è solo in aggiunta: i messaggi già mandati non si modificano.
 - Niente di tutto questo è provato su un Mac né con una chiave vera. Gli identificativi dei pannelli delle Impostazioni vanno verificati dal vero.
 
