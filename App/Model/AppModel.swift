@@ -1,5 +1,5 @@
 import AppKit
-import MascaScanCore
+import MascaMagicCore
 import Observation
 import UniformTypeIdentifiers
 
@@ -99,7 +99,7 @@ final class AppModel {
         }
     }
 
-    /// Motori in ordine di priorità. Il mock compare solo con `--demo` o `MASCASCAN_DEMO=1`.
+    /// Motori in ordine di priorità. Il mock compare solo con `--demo` o `MASCAMAGIC_DEMO=1`.
     static func engines(launch: LaunchOptions, diagnostics: DiagnosticSession) -> [any ScanEngine] {
         var engines: [any ScanEngine] = []
         engines.append(ESCLScanEngine(diagnostics: diagnostics))
@@ -472,7 +472,7 @@ final class AppModel {
 
     static var logsFolder: URL {
         FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/MascaScan", isDirectory: true)
+            .appendingPathComponent("Logs/MascaMagic", isDirectory: true)
     }
 
     func setDiagnostics(_ on: Bool) async {
@@ -484,7 +484,7 @@ final class AppModel {
             let info = Bundle.main.infoDictionary
             let version = info?["CFBundleShortVersionString"] as? String ?? "?"
             let build = info?["CFBundleVersion"] as? String ?? "?"
-            await log.note("MascaScan \(version) (\(build)), \(ProcessInfo.processInfo.operatingSystemVersionString)")
+            await log.note("MascaMagic \(version) (\(build)), \(ProcessInfo.processInfo.operatingSystemVersionString)")
             await log.note("Scanner già noti: " + (entries.isEmpty ? "nessuno" : entries.map(Self.describe).joined(separator: "; ")))
         } else {
             guard diagnosticFileURL != nil else { return }
@@ -536,7 +536,7 @@ enum AppScreen: Sendable {
     case home, scan, convert, search
 }
 
-/// Opzioni di avvio: `--demo` (o `MASCASCAN_DEMO=1`) aggiunge gli scanner finti,
+/// Opzioni di avvio: `--demo` (o `MASCAMAGIC_DEMO=1`) aggiunge gli scanner finti,
 /// `--diagnostica` accende subito la modalità diagnostica.
 struct LaunchOptions: Sendable {
     var demo: Bool
@@ -545,7 +545,7 @@ struct LaunchOptions: Sendable {
     static var current: LaunchOptions {
         let info = ProcessInfo.processInfo
         return LaunchOptions(
-            demo: info.arguments.contains("--demo") || info.environment["MASCASCAN_DEMO"] == "1",
+            demo: info.arguments.contains("--demo") || info.environment["MASCAMAGIC_DEMO"] == "1",
             diagnostics: info.arguments.contains("--diagnostica")
         )
     }

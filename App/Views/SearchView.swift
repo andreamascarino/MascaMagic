@@ -1,5 +1,5 @@
 import AppKit
-import MascaScanCore
+import MascaMagicCore
 import SwiftUI
 
 /// Schermata Cerca: un campo grande, qualche scelta rapida e l'elenco dei documenti trovati.
@@ -120,7 +120,7 @@ struct SearchView: View {
     private var emptyText: String {
         isFiltering
             ? "Prova con un'altra parola, o con meno parole."
-            : "Qui compaiono i documenti che salvi con MascaScan,\ndopo una scansione o una conversione."
+            : "Qui compaiono i documenti che salvi con MascaMagic,\ndopo una scansione o una conversione."
     }
 }
 
