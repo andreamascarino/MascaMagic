@@ -87,7 +87,7 @@ private struct HatDrawing: View, Animatable {
     /// Gradi di rotazione delle «C» nelle lenti (umore `attesa`).
     var spin: Double
 
-    var animatableData: AnimatablePair<Double, Double> {
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(paperRise, glassesLift) }
         set {
             paperRise = newValue.first
