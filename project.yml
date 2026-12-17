@@ -35,6 +35,9 @@ targets:
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: "Uso personale."
         NSLocalNetworkUsageDescription: "MascaMagic cerca gli scanner nella rete locale e comunica con loro per acquisire le scansioni."
+        NSMicrophoneUsageDescription: "Serve per ascoltare la domanda quando premi «Parla» in «Chiedi a MascaMagic»."
+        NSSpeechRecognitionUsageDescription: "Serve per trasformare in testo la domanda che fai a voce a MascaMagic."
+        NSAppleEventsUsageDescription: "Serve per chiedere a Pages, Numbers e Keynote di trasformare i loro documenti in PDF."
         NSBonjourServices:
           - _uscan._tcp
           - _uscans._tcp

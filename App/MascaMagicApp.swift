@@ -43,6 +43,13 @@ struct MascaMagicApp: App {
                 Divider()
                 Button("Cerca di nuovo gli scanner") { model.searchAgain() }
             }
+            CommandMenu("Assistente") {
+                Button(model.assistant.isPreparingCopy ? "Sto preparando la copia…" : "Prepara una copia per un altro Mac…") {
+                    model.assistant.preparePersonalCopy()
+                }
+                .disabled(model.assistant.isPreparingCopy)
+                Button("Scegli una voce migliore…") { model.assistant.openVoiceSettings() }
+            }
             CommandMenu("Diagnostica") {
                 Toggle("Modalità diagnostica", isOn: Binding(
                     get: { model.isDiagnosticsOn },
@@ -58,6 +65,12 @@ struct MascaMagicApp: App {
 }
 
 /// Chiusa la finestra, l'app termina: senza finestra non c'è altro da fare.
+/// Fa eccezione il momento in cui la finestra è solo nascosta perché al suo posto c'è la
+/// finestrella dell'assistente: per macOS anche quella è «l'ultima finestra chiusa», e senza
+/// questo controllo l'app si chiudeva invece di diventare il banner (prova di Andrea, 17/12/2026).
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !CompanionPanel.isHoldingMainWindow
+    }
 }
