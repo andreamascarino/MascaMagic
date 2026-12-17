@@ -52,6 +52,38 @@ struct AssistantEngineTests {
         let blocchi = corpo["messages"]?.arrayValue?[0]["content"]?.arrayValue
         #expect(blocchi?[0]["text"]?.stringValue == "[A VOCE] apri le mail")
         #expect(corpo["system"]?.stringValue?.contains("Modalità a voce") == true)
+        #expect(corpo["speed"]?.stringValue == "fast")
+        #expect(corpo["tools"] == nil)
+        #expect(corpo["cache_control"]?["type"]?.stringValue == "ephemeral")
+    }
+
+    @Test func seLaRichiestaVeloceERifiutataSiRiprovaConQuellaNormale() async throws {
+        let t = AssistantFakeTransport([
+            .risposta(400, #"{"error":{"message":"speed: not supported"}}"#), ok(rispostaJSON), ok(rispostaJSON),
+        ])
+        let motore = AssistantEngine(apiKey: "sk-test", facts: fatti, transport: t)
+        let r = try await motore.ask("apri le mail", spoken: true)
+        #expect(r.say == "Ecco")
+        let secondo = try json(await t.corpi[1])
+        #expect(secondo["speed"] == nil)
+        #expect(secondo["output_config"]?["effort"]?.stringValue == "low")
+        #expect(secondo["tools"] != nil)
+        // Da lì in poi non si ritenta più la richiesta veloce.
+        _ = try await motore.ask("scrivi ciao", spoken: true)
+        #expect(await t.corpi.count == 3)
+        #expect(try json(await t.corpi[2])["speed"] == nil)
+    }
+
+    @Test func ordineEseguitoDallAppRestaNellaConversazione() async throws {
+        let t = AssistantFakeTransport([ok(rispostaJSON)])
+        let motore = AssistantEngine(apiKey: "sk-test", facts: fatti, transport: t)
+        await motore.record(spoken: "apri le mail", reply: QuickCommand.parse("apri le mail e crea un nuovo messaggio", apps: ["Mail"])!)
+        _ = try await motore.ask("scrivi a Mario che arrivo", spoken: true)
+        let messaggi = try json(await t.corpi[0])["messages"]?.arrayValue
+        #expect(messaggi?.count == 3)
+        #expect(messaggi?[0]["content"]?.arrayValue?[0]["text"]?.stringValue == "[A VOCE] apri le mail")
+        #expect(messaggi?[1]["role"]?.stringValue == "assistant")
+        #expect(messaggi?[1]["content"]?.arrayValue?[0]["text"]?.stringValue?.contains("Aperto un nuovo messaggio di posta.") == true)
     }
 
     @Test func primaRichiestaCorpoEIntestazioni() async throws {

@@ -10,6 +10,8 @@ public actor AssistantEngine {
     private var history: [JSONValue] = []
 
     private static let massimoRipresePausa = 5
+    /// Vero dopo che l'API ha rifiutato la richiesta veloce: da lì in poi si manda quella normale.
+    private var veloceRifiutata = false
 
     public init(apiKey: String, facts: MacFacts, transport: any AssistantTransport, model: String = "claude-opus-5-5") {
         self.apiKey = apiKey
@@ -48,7 +50,7 @@ public actor AssistantEngine {
         history.append(.object(["role": .string("user"), "content": .array(blocchi)]))
 
         do throws(AssistantError) {
-            return try await conversa(effort: spoken ? "low" : "high")
+            return try await conversa(veloce: spoken)
         } catch {
             // In caso di errore si toglie quanto aggiunto, così si può riprovare.
             history.removeSubrange(inizio...)
@@ -56,10 +58,41 @@ public actor AssistantEngine {
         }
     }
 
-    private func conversa(effort: String) async throws(AssistantError) -> AssistantReply {
+    /// Segna nella conversazione un ordine a voce che l'app ha eseguito da sola, senza il modello,
+    /// così le domande successive sanno cosa è già stato fatto.
+    public func record(spoken text: String, reply: AssistantReply) {
+        let passi = reply.steps.compactMap(\.action).map { JSONValue.object(["testo": .string($0.riassunto)]) }
+        let fatta = JSONValue.object(["umore": .string("fatto"), "frase": .string(reply.say), "passi": .array(passi)])
+        guard let dati = try? encoder().encode(fatta), let testo = String(data: dati, encoding: .utf8) else { return }
+        history.append(.object(["role": .string("user"), "content": .array([
+            .object(["type": .string("text"), "text": .string(Self.segnoVoce + text)]),
+        ])]))
+        history.append(.object(["role": .string("assistant"), "content": .array([
+            .object(["type": .string("text"), "text": .string(testo)]),
+        ])]))
+    }
+
+    /// `veloce`: ordine a voce. Poco ragionamento, uscita rapida, niente ricerca in rete.
+    private func conversa(veloce: Bool) async throws(AssistantError) -> AssistantReply {
         var riprese = 0
         while true {
-            let risposta = try await invia(effort: effort)
+            let risposta: JSONValue
+            if veloce && !veloceRifiutata {
+                do throws(AssistantError) {
+                    risposta = try await invia(veloce: true)
+                } catch {
+                    // Se l'API non accetta la richiesta veloce (400) o il suo limite è pieno (429),
+                    // si riprova subito con quella normale.
+                    switch error {
+                    case .server(400, _): veloceRifiutata = true
+                    case .limitReached: break
+                    default: throw error
+                    }
+                    risposta = try await invia(veloce: false, effort: "low")
+                }
+            } else {
+                risposta = try await invia(veloce: false, effort: veloce ? "low" : "high")
+            }
             let contenuto = risposta["content"]?.arrayValue ?? []
             let motivo = risposta["stop_reason"]?.stringValue
 
@@ -78,24 +111,33 @@ public actor AssistantEngine {
         }
     }
 
-    private func invia(effort: String) async throws(AssistantError) -> JSONValue {
+    private func invia(veloce: Bool, effort: String = "low") async throws(AssistantError) -> JSONValue {
+        var richiesta: [String: JSONValue] = [
+            "model": .string(model),
+            "max_tokens": .number(16000),
+            "system": .string(AssistantPrompt.system(facts: facts)),
+            "messages": .array(history),
+            "thinking": .object(["type": .string("adaptive")]),
+            "output_config": .object(["effort": .string(effort)]),
+            "fallbacks": .string("default"),
+        ]
+        if veloce {
+            // Ordine a voce: modalità rapida del modello, niente ricerca in rete (un ordine
+            // non ne ha bisogno) e la parte fissa della richiesta riusata dalla volta prima.
+            richiesta["speed"] = .string("fast")
+            richiesta["max_tokens"] = .number(4000)
+            richiesta["cache_control"] = .object(["type": .string("ephemeral")])
+        } else {
+            richiesta["tools"] = .array([.object([
+                "type": .string("web_search_20260318"),
+                "name": .string("web_search"),
+                "max_uses": .number(4),
+                "allowed_domains": .array([.string("support.apple.com")]),
+            ])])
+        }
         let corpo: Data
         do {
-            corpo = try encoder().encode(JSONValue.object([
-                "model": .string(model),
-                "max_tokens": .number(16000),
-                "system": .string(AssistantPrompt.system(facts: facts)),
-                "messages": .array(history),
-                "thinking": .object(["type": .string("adaptive")]),
-                "output_config": .object(["effort": .string(effort)]),
-                "fallbacks": .string("default"),
-                "tools": .array([.object([
-                    "type": .string("web_search_20260318"),
-                    "name": .string("web_search"),
-                    "max_uses": .number(4),
-                    "allowed_domains": .array([.string("support.apple.com")]),
-                ])]),
-            ]))
+            corpo = try encoder().encode(JSONValue.object(richiesta))
         } catch {
             throw .network(error.localizedDescription)
         }

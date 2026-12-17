@@ -56,6 +56,21 @@ public enum AssistantAction: Sendable, Hashable {
     /// millesimi della schermata (0…1000), se il modello l'ha vista.
     case click(name: String, x: Double?, y: Double?, double: Bool)
 
+    /// Cosa è stato fatto, in poche parole: resta nella conversazione quando l'app esegue da sola.
+    public var riassunto: String {
+        switch self {
+        case .openSettings(let pane): "Aperte le Impostazioni: \(pane)."
+        case .openApp(let name): "Aperta l'app \(name)."
+        case .openFolder(let folder): "Aperta la cartella \(folder.rawValue)."
+        case .openWebPage(let url): "Aperta la pagina \(url.absoluteString)."
+        case .openFeature(let feature): "Aperta la schermata \(feature.rawValue) di MascaMagic."
+        case .newMail: "Aperto un nuovo messaggio di posta."
+        case .typeText(let text, _): "Scritto: \(text)"
+        case .pressKey(let key): "Premuto il tasto \(key.rawValue)."
+        case .click(let name, _, _, _): "Premuto «\(name)»."
+        }
+    }
+
     /// Vero per le azioni che agiscono dentro un'altra app (servono i permessi di Accessibilità).
     public var controlsOtherApps: Bool {
         switch self {

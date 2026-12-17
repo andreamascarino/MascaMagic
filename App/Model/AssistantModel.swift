@@ -238,7 +238,7 @@ final class AssistantModel {
         listenStartedAt = Date()
         if !isBusy { mood = .ascolto }
         // Da solo aspetta a lungo la prima parola; se non arriva, ricomincia in silenzio.
-        ear.start(firstWordWait: automatic ? 30 : 7)
+        ear.start(firstWordWait: automatic ? 30 : 7, pause: voiceSession ? 1.2 : 1.8)
     }
 
     /// Dopo un ascolto finito a vuoto, si rimette in ascolto dopo un attimo.
@@ -314,8 +314,36 @@ final class AssistantModel {
         voiceSession = true
         lastQuestion = text
         markActivity()
+        // Gli ordini semplici partono subito, senza aspettare il modello.
+        if let quick = QuickCommand.parse(text, apps: appNames, afterNewMail: mailJustOpened) {
+            runQuick(text, quick)
+            return
+        }
         // A voce non ci si ferma per il permesso dello schermo: se manca, si va senza schermata.
         submit(text, withScreen: attachScreen && ScreenGrabber.hasPermission(), spoken: true)
+    }
+
+    /// Nomi delle app installate, letti una volta sola.
+    @ObservationIgnored private lazy var appNames: [String] = {
+        let value = MacFactsCollector.collect().facts.first { $0.label == "App installate" }?.value ?? ""
+        return value.components(separatedBy: ", ").filter { !$0.isEmpty }
+    }()
+
+    /// Vero subito dopo aver aperto un nuovo messaggio di posta: il prossimo testo va nel corpo.
+    @ObservationIgnored private var mailJustOpened = false
+
+    /// Ordine capito dall'app stessa: si esegue subito e lo si annota nella conversazione.
+    private func runQuick(_ text: String, _ reply: AssistantReply) {
+        isBusy = true
+        companion?.rearm()
+        task = Task { [weak self] in
+            guard let self else { return }
+            _ = await self.handleSpoken(reply)
+            await self.makeEngine()?.record(spoken: text, reply: reply)
+            self.isBusy = false
+            self.restartIdleTimer()
+            if self.mood != .parlo { self.autoListen() }
+        }
     }
 
     private func sayGoodbye(_ words: String) {
@@ -469,7 +497,8 @@ final class AssistantModel {
             return
         }
         var screenshot: Data?
-        if withScreen { screenshot = await ScreenGrabber.captureJPEG() }
+        // A voce il primo giro parte senza schermata, per fare prima: se serve, il modello la chiede.
+        if withScreen, !spoken { screenshot = await ScreenGrabber.captureJPEG() }
         if Task.isCancelled { return }
         do {
             var reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
@@ -480,11 +509,20 @@ final class AssistantModel {
                 var rounds = 0
                 while await handleSpoken(reply), rounds < Self.maxRounds, voiceSession, !Task.isCancelled {
                     rounds += 1
-                    try? await Task.sleep(for: .milliseconds(900))
+                    if !reply.steps.isEmpty { try? await Task.sleep(for: .milliseconds(900)) }
                     let after = withScreen ? await ScreenGrabber.captureJPEG() : nil
                     if Task.isCancelled { return }
+                    if after == nil, reply.steps.isEmpty {
+                        // Voleva vedere lo schermo ma non si può: lo si dice e ci si ferma.
+                        show(.scusa)
+                        say = "Per questo devo vedere lo schermo. Accendi «Schermo» in MascaMagic."
+                        speakIfNeeded(say)
+                        return
+                    }
                     reply = try await engine.ask(
-                        "Fatto. Questo è lo schermo adesso: prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito.",
+                        after == nil
+                            ? "Fatto. Prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito."
+                            : "Fatto. Questo è lo schermo adesso: prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito.",
                         screenshotJPEG: after,
                         spoken: true
                     )
@@ -511,6 +549,10 @@ final class AssistantModel {
         if reply.done {
             sayGoodbye(reply.say.isEmpty ? "Prego!" : reply.say)
             return false
+        }
+        if reply.steps.isEmpty && reply.continues {
+            // Prima di agire vuole vedere lo schermo.
+            return true
         }
         if reply.say.isEmpty && reply.steps.isEmpty {
             // Non era per lui (rumore, parole dette ad altri): fa finta di niente.
@@ -562,6 +604,7 @@ final class AssistantModel {
                     try? await Task.sleep(for: .milliseconds(300))
                 }
                 await HatHands.type(text)
+                mailJustOpened = false
             case let .pressKey(key):
                 HatHands.press(key)
                 try? await Task.sleep(for: .milliseconds(250))
@@ -572,6 +615,7 @@ final class AssistantModel {
                 return false
             default:
                 guard open(action) else { return false }
+                if case .newMail = action { mailJustOpened = true } else { mailJustOpened = false }
                 await HatHands.waitForOtherApp(seconds: 3)
                 try? await Task.sleep(for: .milliseconds(900))
             }

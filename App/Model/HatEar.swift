@@ -20,7 +20,7 @@ final class HatEar {
     private(set) var isListening = false
 
     /// Pausa dopo cui la domanda si considera finita.
-    private static let pauseAfterSpeech = 1.8
+    private var pauseAfterSpeech = 1.8
     /// Attesa massima della prima parola.
     private var waitForFirstWord = 7.0
     /// Parole che aiutano il riconoscimento a capire i nomi che qui si usano spesso.
@@ -39,8 +39,10 @@ final class HatEar {
     private var session = 0
 
     /// `firstWordWait`: quanto aspettare la prima parola prima di smettere.
-    func start(firstWordWait: Double = 7) {
+    /// `pause`: silenzio dopo cui la frase si considera finita (più corto per gli ordini in sequenza).
+    func start(firstWordWait: Double = 7, pause: Double = 1.8) {
         waitForFirstWord = firstWordWait
+        pauseAfterSpeech = pause
         guard !isListening else { return }
         isListening = true
         session += 1
@@ -113,7 +115,7 @@ final class HatEar {
         if !text.isEmpty, text != heard {
             heard = text
             onText?(text)
-            armSilence(seconds: Self.pauseAfterSpeech)
+            armSilence(seconds: pauseAfterSpeech)
         }
         if isFinal || failed { finish() }
     }
