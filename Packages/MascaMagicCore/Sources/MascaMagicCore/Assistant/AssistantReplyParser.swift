@@ -40,10 +40,10 @@ public enum AssistantReplyParser {
             ))
         }
 
-        let fine = json["fine"] == .bool(true)
+        let finito = json["fine"] == .bool(true)
         // Una risposta vuota ma ben formata (c'è "frase") è voluta: in modalità a voce vuol dire «non era per me».
-        if frase.isEmpty && passi.isEmpty && !fine && json["frase"] == nil { return ripiego }
-        return AssistantReply(mood: umore, say: frase, steps: passi, done: fine)
+        if frase.isEmpty && passi.isEmpty && !finito && json["frase"] == nil { return ripiego }
+        return AssistantReply(mood: umore, say: frase, steps: passi, done: finito)
     }
 
     private static func leggiAzione(_ v: JSONValue) -> AssistantAction? {
