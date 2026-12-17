@@ -86,12 +86,32 @@ struct AssistantReplyParserTests {
         #expect(r.steps[2].action == .openWebPage(URL(string: "https://support.apple.com/it-it/guide/mac-help")!))
     }
 
+    @Test func azioneCheApreUnaSchermataDiMascaMagic() {
+        let r = AssistantReplyParser.parse(#"""
+        {"umore":"magia","frase":"Ci penso io!","passi":[
+         {"testo":"Apro la scansione","azione":{"tipo":"mascamagic","valore":"Scansione","etichetta":"Sì, apri la scansione"}},
+         {"testo":"b","azione":{"tipo":"mascamagic","valore":"converti"}},
+         {"testo":"c","azione":{"tipo":"mascamagic","valore":"cerca"}}]}
+        """#)
+        #expect(r.steps[0].action == .openFeature(.scansione))
+        #expect(r.steps[0].actionLabel == "Sì, apri la scansione")
+        #expect(r.steps[1].action == .openFeature(.converti))
+        #expect(r.steps[2].action == .openFeature(.cerca))
+    }
+
+    @Test func ilPromptDiceCosaFaMascaMagicDaSolo() {
+        let testo = AssistantPrompt.system(facts: MacFacts(facts: []))
+        #expect(testo.contains("tipo \"mascamagic\""))
+        for funzione in AssistantFeature.allCases { #expect(testo.contains(funzione.rawValue)) }
+    }
+
     @Test func azioniNonValideDiventanoNil() {
         let r = AssistantReplyParser.parse(#"""
         {"frase":"x","passi":[
          {"testo":"a","azione":{"tipo":"impostazioni","valore":"inesistente"}},
          {"testo":"b","azione":{"tipo":"cartella","valore":"cestino"}},
          {"testo":"c","azione":{"tipo":"pagina","valore":"http://support.apple.com"}},
+         {"testo":"e","azione":{"tipo":"mascamagic","valore":"stampa"}},
          {"testo":"d","azione":{"tipo":"boh","valore":"x"}}]}
         """#)
         #expect(r.steps.count == 4)

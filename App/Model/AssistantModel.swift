@@ -56,6 +56,8 @@ final class AssistantModel {
     @ObservationIgnored private var idleTask: Task<Void, Never>?
     /// Finestrella che resta sopra le altre app con il passo in corso.
     @ObservationIgnored private var companion: CompanionPanel?
+    /// Apre una schermata di MascaMagic (scansione, converti, cerca): lo imposta `AppModel`.
+    @ObservationIgnored var onOpenFeature: ((AssistantFeature) -> Void)?
 
     private static let greetDelay: Duration = .milliseconds(2500)
     private static let idleDelay: Duration = .seconds(90)
@@ -329,6 +331,15 @@ final class AssistantModel {
             NSWorkspace.shared.open(url)
         case let .openWebPage(url):
             NSWorkspace.shared.open(url)
+        case let .openFeature(feature):
+            // Si resta dentro l'app: niente finestrella, e la spiegazione è finita.
+            steps = []
+            stepIndex = 0
+            show(.contento)
+            markActivity()
+            voice.stop()
+            onOpenFeature?(feature)
+            return
         }
         show(.occhiolino)
         markActivity()

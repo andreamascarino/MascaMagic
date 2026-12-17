@@ -167,6 +167,14 @@ final class AppModel {
     // MARK: Scoperta
 
     func start() {
+        assistant.onOpenFeature = { [weak self] feature in
+            guard let self, !self.isBusy else { return }
+            switch feature {
+            case .scansione: self.screen = .scan
+            case .converti: self.screen = .convert
+            case .cerca: self.screen = .search
+            }
+        }
         guard discoveryTask == nil else { return }
         startDiscovery()
     }

@@ -25,6 +25,11 @@ public enum AssistantFolder: String, Sendable, CaseIterable {
     case download, documenti, scrivania, immagini, applicazioni
 }
 
+/// Funzioni dell'app stessa, che l'assistente propone e apre invece di spiegare altre strade.
+public enum AssistantFeature: String, Sendable, CaseIterable {
+    case scansione, converti, cerca
+}
+
 /// Cosa può aprire il cappello al posto della persona.
 public enum AssistantAction: Sendable, Hashable {
     /// `pane` è una chiave di `AssistantSettingsPanes`.
@@ -33,6 +38,8 @@ public enum AssistantAction: Sendable, Hashable {
     case openFolder(AssistantFolder)
     /// Solo https.
     case openWebPage(URL)
+    /// Una schermata di MascaMagic stesso.
+    case openFeature(AssistantFeature)
 }
 
 public struct AssistantStep: Sendable, Hashable, Identifiable {

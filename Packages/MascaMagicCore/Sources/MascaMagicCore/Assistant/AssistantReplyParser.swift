@@ -59,6 +59,8 @@ public enum AssistantReplyParser {
             guard let url = URL(string: valore), url.scheme?.lowercased() == "https",
                   let host = url.host, !host.isEmpty else { return nil }
             return .openWebPage(url)
+        case "mascamagic":
+            return AssistantFeature(rawValue: valore.lowercased()).map { .openFeature($0) }
         default:
             return nil
         }

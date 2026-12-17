@@ -19,6 +19,9 @@ final class CompanionPanel {
     private var dismissed = false
     /// La finestra grande, messa da parte mentre c'è la finestrella.
     private weak var hiddenWindow: NSWindow?
+    /// Vero mentre la finestra grande è nascosta al posto della finestrella: in quel momento
+    /// l'app non deve chiudersi per «ultima finestra chiusa».
+    private(set) static var isHoldingMainWindow = false
 
     init(model: AssistantModel) {
         self.model = model
@@ -64,6 +67,7 @@ final class CompanionPanel {
     private func hideMainWindow() {
         guard let window = mainWindow, window.isVisible, window.attachedSheet == nil, NSApp.modalWindow == nil else { return }
         hiddenWindow = window
+        Self.isHoldingMainWindow = true
         window.orderOut(nil)
     }
 
@@ -71,6 +75,7 @@ final class CompanionPanel {
         guard let window = hiddenWindow ?? mainWindow else { return }
         hiddenWindow = nil
         if !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        Self.isHoldingMainWindow = false
     }
 
     func hide() {
