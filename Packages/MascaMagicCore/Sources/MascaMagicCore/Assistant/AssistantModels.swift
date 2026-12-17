@@ -52,11 +52,14 @@ public enum AssistantAction: Sendable, Hashable {
     /// Batte il testo nell'app davanti; con `inMainText` prima mette il cursore nella zona di testo principale.
     case typeText(String, inMainText: Bool)
     case pressKey(AssistantKey)
+    /// Clic del mouse: `name` è la scritta di ciò che si preme; `x` e `y` sono il punto in
+    /// millesimi della schermata (0…1000), se il modello l'ha vista.
+    case click(name: String, x: Double?, y: Double?, double: Bool)
 
     /// Vero per le azioni che agiscono dentro un'altra app (servono i permessi di Accessibilità).
     public var controlsOtherApps: Bool {
         switch self {
-        case .typeText, .pressKey: true
+        case .typeText, .pressKey, .click: true
         default: false
         }
     }
@@ -84,12 +87,29 @@ public struct AssistantReply: Sendable, Hashable {
     public let steps: [AssistantStep]
     /// In modalità a voce: la persona ha salutato («ok grazie») e l'ascolto si chiude.
     public let done: Bool
+    /// In modalità a voce: dopo le azioni il modello vuole rivedere lo schermo e proseguire.
+    public let continues: Bool
 
-    public init(mood: HatMood, say: String, steps: [AssistantStep], done: Bool = false) {
+    public init(mood: HatMood, say: String, steps: [AssistantStep], done: Bool = false, continues: Bool = false) {
         self.mood = mood
         self.say = say
         self.steps = steps
         self.done = done
+        self.continues = continues
+    }
+
+    /// Parole che indicano un'azione da non fare mai senza che la persona l'abbia chiesta.
+    public static let paroleDelicate = [
+        "invia", "invio", "manda", "spedisci", "send", "elimina", "cancella", "rimuovi", "svuota", "delete",
+        "paga", "acquista", "compra", "ordina", "conferma", "buy", "pay", "inizializza", "formatta",
+    ]
+
+    /// Vero se il nome di ciò che si vuole premere è delicato e la persona non l'ha chiesto con parole sue.
+    public static func servePermesso(perPremere nome: String, richiesta: String) -> Bool {
+        let n = nome.lowercased()
+        guard paroleDelicate.contains(where: { n.contains($0) }) else { return false }
+        let r = richiesta.lowercased()
+        return !paroleDelicate.contains(where: { r.contains($0) })
     }
 }
 

@@ -94,6 +94,8 @@ final class AssistantModel {
     /// Apre una schermata di MascaMagic (scansione, converti, cerca): lo imposta `AppModel`.
     @ObservationIgnored var onOpenFeature: ((AssistantFeature) -> Void)?
 
+    /// Quante volte di fila il modello può rivedere lo schermo e proseguire da solo.
+    private static let maxRounds = 6
     private static let greetDelay: Duration = .milliseconds(2500)
     private static let idleDelay: Duration = .seconds(90)
 
@@ -470,11 +472,24 @@ final class AssistantModel {
         if withScreen { screenshot = await ScreenGrabber.captureJPEG() }
         if Task.isCancelled { return }
         do {
-            let reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
+            var reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
             if Task.isCancelled { return }
             stopWaiting()
             if spoken {
-                await handleSpoken(reply)
+                // Lavori in più mosse: dopo ogni giro il modello rivede lo schermo e prosegue.
+                var rounds = 0
+                while await handleSpoken(reply), rounds < Self.maxRounds, voiceSession, !Task.isCancelled {
+                    rounds += 1
+                    try? await Task.sleep(for: .milliseconds(900))
+                    let after = withScreen ? await ScreenGrabber.captureJPEG() : nil
+                    if Task.isCancelled { return }
+                    reply = try await engine.ask(
+                        "Fatto. Questo è lo schermo adesso: prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito.",
+                        screenshotJPEG: after,
+                        spoken: true
+                    )
+                    if Task.isCancelled { return }
+                }
                 return
             }
             show(reply.mood)
@@ -491,15 +506,16 @@ final class AssistantModel {
     }
 
     /// Risposta a un ordine dato a voce: le azioni si eseguono subito, senza tasti.
-    private func handleSpoken(_ reply: AssistantReply) async {
+    /// Vero se le azioni sono riuscite e il modello vuole rivedere lo schermo per proseguire.
+    private func handleSpoken(_ reply: AssistantReply) async -> Bool {
         if reply.done {
             sayGoodbye(reply.say.isEmpty ? "Prego!" : reply.say)
-            return
+            return false
         }
         if reply.say.isEmpty && reply.steps.isEmpty {
             // Non era per lui (rumore, parole dette ad altri): fa finta di niente.
             mood = baseMood
-            return
+            return false
         }
         show(reply.mood)
         if !reply.say.isEmpty { say = reply.say }
@@ -509,8 +525,9 @@ final class AssistantModel {
             stepIndex = 0
             speakIfNeeded(reply.say)
             isActing = true
-            await performAll(actions)
+            let done = await performAll(actions)
             isActing = false
+            return done && reply.continues
         } else {
             // Una spiegazione a passi: si mostra come sempre.
             steps = reply.steps
@@ -518,23 +535,25 @@ final class AssistantModel {
             var spoken = reply.say
             if let first = reply.steps.first { spoken += " " + first.text }
             speakIfNeeded(spoken)
+            return false
         }
     }
 
     /// Esegue le azioni una dopo l'altra, aspettando che l'app aperta sia davanti.
-    private func performAll(_ actions: [AssistantAction]) async {
+    @discardableResult
+    private func performAll(_ actions: [AssistantAction]) async -> Bool {
         for action in actions {
             if action.controlsOtherApps {
                 guard HatHands.hasAccess() else {
                     explainHandsPermission()
-                    return
+                    return false
                 }
                 if !HatHands.otherAppIsFront { await HatHands.waitForOtherApp(seconds: 2) }
                 guard HatHands.otherAppIsFront else {
                     show(.dubbio)
-                    say = "Dimmi prima in quale app devo scrivere, per esempio «apri Mail»."
+                    say = "Dimmi prima in quale app devo lavorare, per esempio «apri Mail»."
                     speakIfNeeded(say)
-                    return
+                    return false
                 }
             }
             switch action {
@@ -546,15 +565,47 @@ final class AssistantModel {
             case let .pressKey(key):
                 HatHands.press(key)
                 try? await Task.sleep(for: .milliseconds(250))
+            case let .click(name, x, y, double):
+                guard await click(name: name, x: x, y: y, double: double) else { return false }
             case .openFeature:
                 perform(action)
-                return
+                return false
             default:
-                guard open(action) else { return }
+                guard open(action) else { return false }
                 await HatHands.waitForOtherApp(seconds: 3)
                 try? await Task.sleep(for: .milliseconds(900))
             }
         }
+        return true
+    }
+
+    /// Clic su ciò che ha quel nome (cercato nell'app davanti) o sul punto dato in millesimi.
+    private func click(name: String, x: Double?, y: Double?, double: Bool) async -> Bool {
+        // Inviare, eliminare, pagare: solo se la persona l'ha appena chiesto con parole sue.
+        if AssistantReply.servePermesso(perPremere: name, richiesta: lastQuestion ?? "") {
+            show(.attenzione)
+            say = "Vuoi che prema «\(name)»? Dimmelo tu e lo faccio."
+            speakIfNeeded(say)
+            return false
+        }
+        var guess: CGPoint?
+        if let x, let y { guess = HatHands.screenPoint(xPerMille: x, yPerMille: y) }
+        guard let point = HatHands.locate(named: name, near: guess) ?? guess else {
+            show(.scusa)
+            say = "Non trovo «\(name)» sullo schermo."
+            speakIfNeeded(say)
+            return false
+        }
+        // Se il punto è sotto il riquadro di MascaMagic, lo si toglie di mezzo per un attimo.
+        let covered = companion?.covers(point) ?? false
+        if covered {
+            companion?.hide()
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        HatHands.click(at: point, double: double)
+        try? await Task.sleep(for: .milliseconds(450))
+        if covered { companion?.reshow() }
+        return true
     }
 
     private func explainHandsPermission() {
@@ -620,7 +671,7 @@ final class AssistantModel {
 
     func perform(_ action: AssistantAction) {
         switch action {
-        case .typeText, .pressKey:
+        case .typeText, .pressKey, .click:
             // Dal tasto di un passo: si esegue come a voce, con gli stessi controlli.
             Task { [weak self] in await self?.performAll([action]) }
             return
@@ -674,7 +725,7 @@ final class AssistantModel {
                 return false
             }
             NSWorkspace.shared.open(url)
-        case .openFeature, .typeText, .pressKey:
+        case .openFeature, .typeText, .pressKey, .click:
             return false
         }
         return true

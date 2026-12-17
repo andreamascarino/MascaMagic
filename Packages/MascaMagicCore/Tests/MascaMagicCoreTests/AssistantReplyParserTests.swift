@@ -126,6 +126,31 @@ struct AssistantReplyParserTests {
         #expect(r.done == false)
     }
 
+    @Test func clicConNomeEPuntoEProseguimento() {
+        let r = AssistantReplyParser.parse(#"""
+        {"frase":"Apro il menu.","continua":true,"passi":[
+         {"testo":"a","azione":{"tipo":"clic","nome":"File","x":52,"y":11}},
+         {"testo":"b","azione":{"tipo":"clic","nome":"Allega"}},
+         {"testo":"c","azione":{"tipo":"clic","x":500,"y":500,"doppio":true}},
+         {"testo":"d","azione":{"tipo":"clic","nome":"Stampa","x":1500,"y":20}},
+         {"testo":"e","azione":{"tipo":"clic","x":10}}]}
+        """#)
+        #expect(r.continues)
+        #expect(r.steps[0].action == .click(name: "File", x: 52, y: 11, double: false))
+        #expect(r.steps[1].action == .click(name: "Allega", x: nil, y: nil, double: false))
+        #expect(r.steps[2].action == .click(name: "", x: 500, y: 500, double: true))
+        #expect(r.steps[3].action == .click(name: "Stampa", x: nil, y: nil, double: false))
+        #expect(r.steps[4].action == nil)
+        #expect(r.steps[0].action?.controlsOtherApps == true)
+    }
+
+    @Test func leCoseDelicateVoglionoLaRichiestaDellaPersona() {
+        #expect(AssistantReply.servePermesso(perPremere: "Invia", richiesta: "scrivi ciao a Mario"))
+        #expect(!AssistantReply.servePermesso(perPremere: "Invia", richiesta: "ok invia pure"))
+        #expect(AssistantReply.servePermesso(perPremere: "Elimina messaggio", richiesta: "apri la posta"))
+        #expect(!AssistantReply.servePermesso(perPremere: "Allega", richiesta: "apri la posta"))
+    }
+
     @Test func rispostaVuotaEFineDellaModalitaAVoce() {
         let vuota = AssistantReplyParser.parse(#"{"frase":"","passi":[]}"#)
         #expect(vuota.say.isEmpty)

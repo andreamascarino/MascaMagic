@@ -43,7 +43,7 @@ public enum AssistantReplyParser {
         let finito = json["fine"] == .bool(true)
         // Una risposta vuota ma ben formata (c'è "frase") è voluta: in modalità a voce vuol dire «non era per me».
         if frase.isEmpty && passi.isEmpty && !finito && json["frase"] == nil { return ripiego }
-        return AssistantReply(mood: umore, say: frase, steps: passi, done: finito)
+        return AssistantReply(mood: umore, say: frase, steps: passi, done: finito, continues: json["continua"] == .bool(true))
     }
 
     private static func leggiAzione(_ v: JSONValue) -> AssistantAction? {
@@ -57,6 +57,17 @@ public enum AssistantReplyParser {
             // Il testo si batte così com'è: spazi e a capo compresi.
             guard let testo = v["valore"]?.stringValue, !testo.isEmpty else { return nil }
             return .typeText(testo, inMainText: campo("dove").lowercased() == "testo")
+        case "clic":
+            func millesimi(_ nome: String) -> Double? {
+                guard case .number(let n)? = v[nome], (0...1000).contains(n) else { return nil }
+                return n
+            }
+            let x = millesimi("x"), y = millesimi("y")
+            let nome = campo("nome")
+            // Serve almeno il nome, oppure il punto completo.
+            guard !nome.isEmpty || (x != nil && y != nil) else { return nil }
+            let punto = (x != nil && y != nil)
+            return .click(name: nome, x: punto ? x : nil, y: punto ? y : nil, double: v["doppio"] == .bool(true))
         case "tasto":
             return AssistantKey(rawValue: campo("valore").lowercased().replacingOccurrences(of: " ", with: ""))
                 .map { .pressKey($0) }

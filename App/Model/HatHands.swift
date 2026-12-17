@@ -111,6 +111,87 @@ enum HatHands {
         }
     }
 
+    // MARK: Mouse
+
+    static func click(at point: CGPoint, double: Bool) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        func clickOnce(_ count: Int64) {
+            for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+                guard let event = CGEvent(
+                    mouseEventSource: source, mouseType: kind, mouseCursorPosition: point, mouseButton: .left
+                ) else { continue }
+                event.setIntegerValueField(.mouseEventClickState, value: count)
+                event.post(tap: .cghidEventTap)
+            }
+        }
+        CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
+            .post(tap: .cghidEventTap)
+        clickOnce(1)
+        if double { clickOnce(2) }
+    }
+
+    /// Punto dello schermo principale dato in millesimi della schermata (0…1000).
+    static func screenPoint(xPerMille: Double, yPerMille: Double) -> CGPoint {
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        return CGPoint(
+            x: bounds.minX + bounds.width * xPerMille / 1000,
+            y: bounds.minY + bounds.height * yPerMille / 1000
+        )
+    }
+
+    /// Cerca nell'app davanti (finestra in uso, poi barra dei menu) l'elemento con quella
+    /// scritta e ne dà il centro. Se ce n'è più d'uno sceglie il più vicino a `near`.
+    static func locate(named name: String, near: CGPoint?) -> CGPoint? {
+        let wanted = plain(name)
+        guard !wanted.isEmpty, let front = NSWorkspace.shared.frontmostApplication, otherAppIsFront else { return nil }
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 1.0)
+
+        var found: [(score: Int, box: CGRect)] = []
+        var visited = 0
+        func visit(_ node: AXUIElement, depth: Int) {
+            guard depth <= 18, visited < 4000 else { return }
+            visited += 1
+            var best = 0
+            for attributeName in ["AXTitle", "AXDescription", "AXValue"] {
+                guard let text = attribute(node, attributeName) as? String else { continue }
+                let candidate = plain(text)
+                if candidate.isEmpty { continue }
+                if candidate == wanted {
+                    best = max(best, 3)
+                } else if candidate.hasPrefix(wanted) {
+                    best = max(best, 2)
+                } else if wanted.count >= 3, candidate.contains(wanted), candidate.count <= wanted.count * 4 {
+                    best = max(best, 1)
+                }
+            }
+            if best > 0, let box = rect(of: node), box.width > 2, box.height > 2 {
+                let role = attribute(node, "AXRole") as? String ?? ""
+                let pressable = ["AXButton", "AXMenuItem", "AXMenuBarItem", "AXLink", "AXCheckBox", "AXRadioButton",
+                                 "AXPopUpButton", "AXMenuButton", "AXTab", "AXCell", "AXRow"].contains(role)
+                found.append((best * 2 + (pressable ? 1 : 0), box))
+            }
+            guard let children = attribute(node, "AXChildren") as? [AXUIElement] else { return }
+            for child in children { visit(child, depth: depth + 1) }
+        }
+        if let window = element(app, "AXFocusedWindow") ?? element(app, "AXMainWindow") { visit(window, depth: 0) }
+        if found.isEmpty, let menuBar = element(app, "AXMenuBar") { visit(menuBar, depth: 0) }
+
+        guard let top = found.map({ $0.score }).max() else { return nil }
+        let boxes = found.filter { $0.score == top }.map { $0.box }
+        let centers = boxes.map { CGPoint(x: $0.midX, y: $0.midY) }
+        guard let near else { return centers.first }
+        return centers.min { hypot($0.x - near.x, $0.y - near.y) < hypot($1.x - near.x, $1.y - near.y) }
+    }
+
+    /// Testo ridotto all'osso per i confronti: minuscolo, senza accenti, puntini e spazi ai bordi.
+    private static func plain(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .replacingOccurrences(of: "…", with: "")
+            .replacingOccurrences(of: "...", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: Zona di testo principale
 
     /// Mette il cursore nella zona di testo più grande della finestra davanti (per esempio il

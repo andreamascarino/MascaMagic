@@ -101,6 +101,20 @@ final class CompanionPanel {
         panel?.orderOut(nil)
     }
 
+    /// Vero se la finestrella, in vista, copre quel punto dello schermo (coordinate con lo zero in alto a sinistra).
+    func covers(_ point: CGPoint) -> Bool {
+        guard let panel, panel.isVisible, let primary = NSScreen.screens.first else { return false }
+        let frame = panel.frame
+        let fromTop = CGRect(x: frame.minX, y: primary.frame.height - frame.maxY, width: frame.width, height: frame.height)
+        return fromTop.insetBy(dx: -6, dy: -6).contains(point)
+    }
+
+    /// Rimette in vista la finestrella dopo averla tolta di mezzo per un clic.
+    func reshow() {
+        guard !dismissed else { return }
+        panel?.orderFrontRegardless()
+    }
+
     /// Una nuova domanda o un «Aprilo per me»: la finestrella può tornare a comparire.
     func rearm() {
         dismissed = false
