@@ -105,6 +105,38 @@ struct AssistantReplyParserTests {
         for funzione in AssistantFeature.allCases { #expect(testo.contains(funzione.rawValue)) }
     }
 
+    @Test func azioniDellaModalitaAVoce() {
+        let r = AssistantReplyParser.parse(#"""
+        {"frase":"Ecco!","passi":[
+         {"testo":"mail","azione":{"tipo":"posta","oggetto":"Saluti","testo":"Ciao!\nA presto"}},
+         {"testo":"scrivo","azione":{"tipo":"scrivi","valore":" ciao ","dove":"testo"}},
+         {"testo":"scrivo","azione":{"tipo":"scrivi","valore":"ciao"}},
+         {"testo":"tasto","azione":{"tipo":"tasto","valore":"Seleziona Tutto"}},
+         {"testo":"no","azione":{"tipo":"tasto","valore":"f13"}},
+         {"testo":"no","azione":{"tipo":"scrivi","valore":""}}]}
+        """#)
+        #expect(r.steps[0].action == .newMail(to: "", subject: "Saluti", body: "Ciao!\nA presto"))
+        #expect(r.steps[1].action == .typeText(" ciao ", inMainText: true))
+        #expect(r.steps[2].action == .typeText("ciao", inMainText: false))
+        #expect(r.steps[3].action == .pressKey(.selezionatutto))
+        #expect(r.steps[4].action == nil)
+        #expect(r.steps[5].action == nil)
+        #expect(r.steps[1].action?.controlsOtherApps == true)
+        #expect(r.steps[0].action?.controlsOtherApps == false)
+        #expect(r.done == false)
+    }
+
+    @Test func rispostaVuotaEFineDellaModalitaAVoce() {
+        let vuota = AssistantReplyParser.parse(#"{"frase":"","passi":[]}"#)
+        #expect(vuota.say.isEmpty)
+        #expect(vuota.steps.isEmpty)
+        #expect(vuota.done == false)
+        let fine = AssistantReplyParser.parse(#"{"umore":"grazie","frase":"Prego!","passi":[],"fine":true}"#)
+        #expect(fine.done)
+        #expect(fine.say == "Prego!")
+        #expect(fine.mood == .grazie)
+    }
+
     @Test func azioniNonValideDiventanoNil() {
         let r = AssistantReplyParser.parse(#"""
         {"frase":"x","passi":[

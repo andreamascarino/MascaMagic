@@ -23,7 +23,11 @@ public actor AssistantEngine {
         history.removeAll()
     }
 
-    public func ask(_ text: String, screenshotJPEG: Data? = nil) async throws(AssistantError) -> AssistantReply {
+    /// Segno messo davanti alle domande fatte a voce: il prompt spiega cosa cambia.
+    public static let segnoVoce = "[A VOCE] "
+
+    /// `spoken`: la domanda arriva dal microfono; l'assistente esegue da solo e deve rispondere in fretta.
+    public func ask(_ text: String, screenshotJPEG: Data? = nil, spoken: Bool = false) async throws(AssistantError) -> AssistantReply {
         guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw .missingKey
         }
@@ -40,11 +44,11 @@ public actor AssistantEngine {
                 ]),
             ]))
         }
-        blocchi.append(.object(["type": .string("text"), "text": .string(text)]))
+        blocchi.append(.object(["type": .string("text"), "text": .string(spoken ? Self.segnoVoce + text : text)]))
         history.append(.object(["role": .string("user"), "content": .array(blocchi)]))
 
         do throws(AssistantError) {
-            return try await conversa()
+            return try await conversa(effort: spoken ? "low" : "high")
         } catch {
             // In caso di errore si toglie quanto aggiunto, così si può riprovare.
             history.removeSubrange(inizio...)
@@ -52,10 +56,10 @@ public actor AssistantEngine {
         }
     }
 
-    private func conversa() async throws(AssistantError) -> AssistantReply {
+    private func conversa(effort: String) async throws(AssistantError) -> AssistantReply {
         var riprese = 0
         while true {
-            let risposta = try await invia()
+            let risposta = try await invia(effort: effort)
             let contenuto = risposta["content"]?.arrayValue ?? []
             let motivo = risposta["stop_reason"]?.stringValue
 
@@ -74,7 +78,7 @@ public actor AssistantEngine {
         }
     }
 
-    private func invia() async throws(AssistantError) -> JSONValue {
+    private func invia(effort: String) async throws(AssistantError) -> JSONValue {
         let corpo: Data
         do {
             corpo = try encoder().encode(JSONValue.object([
@@ -83,7 +87,7 @@ public actor AssistantEngine {
                 "system": .string(AssistantPrompt.system(facts: facts)),
                 "messages": .array(history),
                 "thinking": .object(["type": .string("adaptive")]),
-                "output_config": .object(["effort": .string("high")]),
+                "output_config": .object(["effort": .string(effort)]),
                 "fallbacks": .string("default"),
                 "tools": .array([.object([
                     "type": .string("web_search_20260318"),

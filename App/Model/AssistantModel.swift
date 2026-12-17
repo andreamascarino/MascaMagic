@@ -19,6 +19,11 @@ final class AssistantModel {
     private(set) var isBusy = false
     /// Vero mentre MascaMagic ascolta la domanda dal microfono.
     private(set) var isListening = false
+    /// Vero da quando la persona gli ha parlato a voce finché non saluta o chiude: in questo
+    /// tempo MascaMagic resta in ascolto anche sopra le altre app ed esegue da solo.
+    private(set) var voiceSession = false
+    /// Vero mentre esegue da solo le azioni chieste a voce.
+    private(set) var isActing = false
     private(set) var hasKey: Bool
     /// Vero mentre si crea la copia personale per un altro Mac.
     private(set) var isPreparingCopy = false
@@ -67,6 +72,11 @@ final class AssistantModel {
     @ObservationIgnored private var listeningIsAutomatic = false
     /// Un problema del microfono si spiega una volta sola quando l'ascolto parte da solo.
     @ObservationIgnored private var reportedEarProblem = false
+    @ObservationIgnored private var listenStartedAt = Date.distantPast
+    /// Ascolti finiti subito e a vuoto, di fila: dopo tre si smette di riprovare da soli.
+    @ObservationIgnored private var quickEmptyEndings = 0
+    @ObservationIgnored private var relistenTask: Task<Void, Never>?
+    @ObservationIgnored private var appObservers: [NSObjectProtocol] = []
     /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
     /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
     @ObservationIgnored private var askedScreenPermission = false
@@ -104,6 +114,25 @@ final class AssistantModel {
         greet()
         restartIdleTimer()
         companion = CompanionPanel(model: self)
+        let center = NotificationCenter.default
+        appObservers.append(center.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appWentBehind() }
+        })
+        appObservers.append(center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.autoListen() }
+        })
+    }
+
+    /// L'app passa dietro: fuori da una sessione a voce il microfono si spegne.
+    private func appWentBehind() {
+        guard !voiceSession, isListening else { return }
+        ear.cancel()
+        isListening = false
+        if mood == .ascolto { mood = baseMood }
     }
 
     // MARK: Umore
@@ -138,7 +167,7 @@ final class AssistantModel {
         idleTask = Task { [weak self] in
             try? await Task.sleep(for: Self.idleDelay)
             guard !Task.isCancelled, let self else { return }
-            if !self.isBusy, self.steps.isEmpty, self.mood != .parlo {
+            if !self.isBusy, self.steps.isEmpty, self.mood != .parlo, !self.isListening, !self.voiceSession {
                 self.mood = .dormo
             }
         }
@@ -184,26 +213,64 @@ final class AssistantModel {
 
     func screenDisappeared() {
         isOnScreen = false
-        guard isListening else { return }
+        guard isListening, !voiceSession else { return }
         ear.cancel()
         isListening = false
         if mood == .ascolto { mood = baseMood }
     }
 
-    /// Ascolto che parte da solo: solo con la schermata in vista, niente in corso e nessun
-    /// passo da seguire (lì si usano i tasti).
+    /// Ascolto che parte da solo e resta sempre aperto: con la schermata in vista, oppure
+    /// ovunque durante una sessione a voce. Tace mentre MascaMagic pensa, agisce o parla.
     private func autoListen() {
-        guard listensByItself, isOnScreen, hasKey, NSApp.isActive,
-              !isBusy, !isListening, steps.isEmpty, mood != .parlo,
+        guard listensByItself, hasKey, quickEmptyEndings < 3,
+              voiceSession || (isOnScreen && NSApp.isActive),
+              !isBusy, !isActing, !isListening, mood != .parlo,
               question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         startListening(automatic: true)
     }
 
     private func startListening(automatic: Bool) {
+        relistenTask?.cancel()
         listeningIsAutomatic = automatic
         isListening = true
-        mood = .ascolto
-        ear.start()
+        listenStartedAt = Date()
+        if !isBusy { mood = .ascolto }
+        // Da solo aspetta a lungo la prima parola; se non arriva, ricomincia in silenzio.
+        ear.start(firstWordWait: automatic ? 30 : 7)
+    }
+
+    /// Dopo un ascolto finito a vuoto, si rimette in ascolto dopo un attimo.
+    private func relistenSoon() {
+        relistenTask?.cancel()
+        relistenTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.autoListen()
+        }
+    }
+
+    /// Fine della sessione a voce: «ok grazie», il tasto di chiusura o l'apertura di una schermata.
+    private func endVoiceSession() {
+        voiceSession = false
+        relistenTask?.cancel()
+        ear.cancel()
+        isListening = false
+        if mood == .ascolto { mood = baseMood }
+    }
+
+    /// Chiusura dal riquadro sopra le altre app.
+    func closeVoiceSession() {
+        voice.stop()
+        endVoiceSession()
+    }
+
+    /// Parole con cui la persona chiude la sessione senza passare dal modello.
+    private static func isGoodbye(_ text: String) -> Bool {
+        let plain = text.lowercased()
+            .components(separatedBy: CharacterSet.letters.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return ["ok grazie", "okay grazie", "grazie", "basta", "basta così", "ok basta", "va bene grazie", "grazie mille"].contains(plain)
     }
 
     /// Tasto «Parla»: comincia ad ascoltare; premuto di nuovo, manda quello che ha capito.
@@ -216,21 +283,47 @@ final class AssistantModel {
         markActivity()
         voice.stop()
         question = ""
+        quickEmptyEndings = 0
         startListening(automatic: false)
     }
 
     private func listeningEnded(_ text: String) {
         isListening = false
-        mood = baseMood
+        if mood == .ascolto { mood = baseMood }
         if text.isEmpty {
-            if listeningIsAutomatic { return }
+            if listeningIsAutomatic {
+                // Finito subito senza sentire niente: se capita di fila, il riconoscimento non va.
+                if Date().timeIntervalSince(listenStartedAt) < 3 { quickEmptyEndings += 1 } else { quickEmptyEndings = 0 }
+                relistenSoon()
+                return
+            }
             question = ""
             show(.dubbio)
             say = "Non ho sentito niente. Premi «Parla» e riprova, oppure scrivi la domanda."
             return
         }
-        question = text
-        ask()
+        quickEmptyEndings = 0
+        question = ""
+        if voiceSession, Self.isGoodbye(text) {
+            sayGoodbye("Prego!")
+            return
+        }
+        guard !isBusy else { return }
+        voiceSession = true
+        lastQuestion = text
+        markActivity()
+        // A voce non ci si ferma per il permesso dello schermo: se manca, si va senza schermata.
+        submit(text, withScreen: attachScreen && ScreenGrabber.hasPermission(), spoken: true)
+    }
+
+    private func sayGoodbye(_ words: String) {
+        endVoiceSession()
+        steps = []
+        stepIndex = 0
+        show(.grazie)
+        say = words
+        speakIfNeeded(words)
+        companion?.close(bringAppFront: false)
     }
 
     private func listeningFailed(_ problem: HatEar.Problem) {
@@ -335,8 +428,8 @@ final class AssistantModel {
         task = nil
         stopWaiting()
         voice.stop()
-        ear.cancel()
-        isListening = false
+        endVoiceSession()
+        quickEmptyEndings = 0
         let current = engine
         engine = nil
         if let current { Task { await current.reset() } }
@@ -350,18 +443,18 @@ final class AssistantModel {
         stepIndex = 0
     }
 
-    private func submit(_ text: String, withScreen: Bool) {
+    private func submit(_ text: String, withScreen: Bool, spoken: Bool = false) {
         guard !isBusy else { return }
         isBusy = true
         voice.warmUp()
         companion?.rearm()
         startWaiting(withScreen: withScreen)
         task = Task { [weak self] in
-            await self?.run(text, withScreen: withScreen)
+            await self?.run(text, withScreen: withScreen, spoken: spoken)
         }
     }
 
-    private func run(_ text: String, withScreen: Bool) async {
+    private func run(_ text: String, withScreen: Bool, spoken: Bool) async {
         defer {
             isBusy = false
             stopWaiting()
@@ -377,9 +470,13 @@ final class AssistantModel {
         if withScreen { screenshot = await ScreenGrabber.captureJPEG() }
         if Task.isCancelled { return }
         do {
-            let reply = try await engine.ask(text, screenshotJPEG: screenshot)
+            let reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
             if Task.isCancelled { return }
             stopWaiting()
+            if spoken {
+                await handleSpoken(reply)
+                return
+            }
             show(reply.mood)
             say = reply.say
             steps = reply.steps
@@ -391,6 +488,93 @@ final class AssistantModel {
             if Task.isCancelled { return }
             handle(error)
         }
+    }
+
+    /// Risposta a un ordine dato a voce: le azioni si eseguono subito, senza tasti.
+    private func handleSpoken(_ reply: AssistantReply) async {
+        if reply.done {
+            sayGoodbye(reply.say.isEmpty ? "Prego!" : reply.say)
+            return
+        }
+        if reply.say.isEmpty && reply.steps.isEmpty {
+            // Non era per lui (rumore, parole dette ad altri): fa finta di niente.
+            mood = baseMood
+            return
+        }
+        show(reply.mood)
+        if !reply.say.isEmpty { say = reply.say }
+        let actions = reply.steps.compactMap(\.action)
+        if !reply.steps.isEmpty, actions.count == reply.steps.count {
+            steps = []
+            stepIndex = 0
+            speakIfNeeded(reply.say)
+            isActing = true
+            await performAll(actions)
+            isActing = false
+        } else {
+            // Una spiegazione a passi: si mostra come sempre.
+            steps = reply.steps
+            stepIndex = 0
+            var spoken = reply.say
+            if let first = reply.steps.first { spoken += " " + first.text }
+            speakIfNeeded(spoken)
+        }
+    }
+
+    /// Esegue le azioni una dopo l'altra, aspettando che l'app aperta sia davanti.
+    private func performAll(_ actions: [AssistantAction]) async {
+        for action in actions {
+            if action.controlsOtherApps {
+                guard HatHands.hasAccess() else {
+                    explainHandsPermission()
+                    return
+                }
+                if !HatHands.otherAppIsFront { await HatHands.waitForOtherApp(seconds: 2) }
+                guard HatHands.otherAppIsFront else {
+                    show(.dubbio)
+                    say = "Dimmi prima in quale app devo scrivere, per esempio «apri Mail»."
+                    speakIfNeeded(say)
+                    return
+                }
+            }
+            switch action {
+            case let .typeText(text, inMainText):
+                if inMainText, HatHands.focusMainTextArea() {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                await HatHands.type(text)
+            case let .pressKey(key):
+                HatHands.press(key)
+                try? await Task.sleep(for: .milliseconds(250))
+            case .openFeature:
+                perform(action)
+                return
+            default:
+                guard open(action) else { return }
+                await HatHands.waitForOtherApp(seconds: 3)
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+        }
+    }
+
+    private func explainHandsPermission() {
+        HatHands.requestAccess()
+        show(.scusa)
+        say = "Per scrivere e premere i tasti al posto tuo mi serve il permesso «Accessibilità»."
+        steps = [
+            AssistantStep(
+                id: 1,
+                text: "Nella finestra delle Impostazioni che ti ho aperto, accendi l'interruttore accanto a MascaMagic.",
+                detail: "È l'elenco «Accessibilità». Se MascaMagic non c'è, premi il tasto + sotto l'elenco e sceglilo da Applicazioni."
+            ),
+            AssistantStep(
+                id: 2,
+                text: "Poi dimmi di nuovo cosa devo scrivere.",
+                detail: "Se non funziona subito, chiudi MascaMagic e riaprilo."
+            ),
+        ]
+        stepIndex = 0
+        speakIfNeeded(say + " " + steps[0].text)
     }
 
     private func handle(_ error: any Error) {
@@ -436,29 +620,14 @@ final class AssistantModel {
 
     func perform(_ action: AssistantAction) {
         switch action {
-        case let .openSettings(pane):
-            if let url = AssistantSettingsPanes.url(for: pane) {
-                NSWorkspace.shared.open(url)
-            } else {
-                notFound("quel pannello delle Impostazioni")
-                return
-            }
-        case let .openApp(name):
-            guard let url = appURL(named: name) else {
-                notFound("l'app «\(name)»")
-                return
-            }
-            NSWorkspace.shared.open(url)
-        case let .openFolder(folder):
-            guard let url = folderURL(folder) else {
-                notFound("quella cartella")
-                return
-            }
-            NSWorkspace.shared.open(url)
-        case let .openWebPage(url):
-            NSWorkspace.shared.open(url)
+        case .typeText, .pressKey:
+            // Dal tasto di un passo: si esegue come a voce, con gli stessi controlli.
+            Task { [weak self] in await self?.performAll([action]) }
+            return
         case let .openFeature(feature):
             // Si resta dentro l'app: niente finestrella, e la spiegazione è finita.
+            endVoiceSession()
+            companion?.close(bringAppFront: true)
             steps = []
             stepIndex = 0
             show(.contento)
@@ -466,10 +635,49 @@ final class AssistantModel {
             voice.stop()
             onOpenFeature?(feature)
             return
+        default:
+            break
         }
+        guard open(action) else { return }
         show(.occhiolino)
         markActivity()
         companion?.rearm()
+    }
+
+    /// Apre la cosa indicata; falso (con la frase di scuse) se non la trova.
+    private func open(_ action: AssistantAction) -> Bool {
+        switch action {
+        case let .openSettings(pane):
+            if let url = AssistantSettingsPanes.url(for: pane) {
+                NSWorkspace.shared.open(url)
+            } else {
+                notFound("quel pannello delle Impostazioni")
+                return false
+            }
+        case let .openApp(name):
+            guard let url = appURL(named: name) else {
+                notFound("l'app «\(name)»")
+                return false
+            }
+            NSWorkspace.shared.open(url)
+        case let .openFolder(folder):
+            guard let url = folderURL(folder) else {
+                notFound("quella cartella")
+                return false
+            }
+            NSWorkspace.shared.open(url)
+        case let .openWebPage(url):
+            NSWorkspace.shared.open(url)
+        case let .newMail(to, subject, body):
+            guard let url = HatHands.mailURL(to: to, subject: subject, body: body) else {
+                notFound("un nuovo messaggio di posta")
+                return false
+            }
+            NSWorkspace.shared.open(url)
+        case .openFeature, .typeText, .pressKey:
+            return false
+        }
+        return true
     }
 
     private func notFound(_ what: String) {

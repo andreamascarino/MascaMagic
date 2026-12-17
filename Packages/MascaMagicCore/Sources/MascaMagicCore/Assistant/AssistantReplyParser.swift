@@ -40,11 +40,29 @@ public enum AssistantReplyParser {
             ))
         }
 
-        if frase.isEmpty && passi.isEmpty { return ripiego }
-        return AssistantReply(mood: umore, say: frase, steps: passi)
+        let fine = json["fine"] == .bool(true)
+        // Una risposta vuota ma ben formata (c'è "frase") è voluta: in modalità a voce vuol dire «non era per me».
+        if frase.isEmpty && passi.isEmpty && !fine && json["frase"] == nil { return ripiego }
+        return AssistantReply(mood: umore, say: frase, steps: passi, done: fine)
     }
 
     private static func leggiAzione(_ v: JSONValue) -> AssistantAction? {
+        func campo(_ nome: String) -> String {
+            v[nome]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        switch v["tipo"]?.stringValue?.lowercased() {
+        case "posta":
+            return .newMail(to: campo("a"), subject: campo("oggetto"), body: v["testo"]?.stringValue ?? "")
+        case "scrivi":
+            // Il testo si batte così com'è: spazi e a capo compresi.
+            guard let testo = v["valore"]?.stringValue, !testo.isEmpty else { return nil }
+            return .typeText(testo, inMainText: campo("dove").lowercased() == "testo")
+        case "tasto":
+            return AssistantKey(rawValue: campo("valore").lowercased().replacingOccurrences(of: " ", with: ""))
+                .map { .pressKey($0) }
+        default:
+            break
+        }
         guard let tipo = v["tipo"]?.stringValue,
               let valore = v["valore"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !valore.isEmpty else { return nil }

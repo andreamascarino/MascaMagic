@@ -3,8 +3,8 @@ import Speech
 
 /// Ascolto: trasforma in testo quello che la persona dice al microfono.
 ///
-/// Usa il riconoscimento vocale di macOS in italiano (sul Mac stesso quando è disponibile,
-/// altrimenti con il servizio di Apple). Si ferma da solo dopo una pausa, così non serve
+/// Usa il riconoscimento vocale di macOS in italiano (di norma con il servizio di Apple,
+/// che capisce meglio di quello sul Mac). Si ferma da solo dopo una pausa, così non serve
 /// premere altro: si preme «Parla», si fa la domanda e la domanda parte.
 @MainActor
 final class HatEar {
@@ -22,7 +22,12 @@ final class HatEar {
     /// Pausa dopo cui la domanda si considera finita.
     private static let pauseAfterSpeech = 1.8
     /// Attesa massima della prima parola.
-    private static let waitForFirstWord = 7.0
+    private var waitForFirstWord = 7.0
+    /// Parole che aiutano il riconoscimento a capire i nomi che qui si usano spesso.
+    private static let hints = [
+        "MascaMagic", "Mac", "Mail", "Safari", "Finder", "Pages", "Numbers", "Anteprima", "Impostazioni",
+        "PDF", "Wi-Fi", "scansione", "stampante", "scrivania", "cartella", "ok grazie",
+    ]
 
     private let engine = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
@@ -33,7 +38,9 @@ final class HatEar {
     /// Cambia a ogni avvio e a ogni fine: le risposte in ritardo di un ascolto vecchio si scartano.
     private var session = 0
 
-    func start() {
+    /// `firstWordWait`: quanto aspettare la prima parola prima di smettere.
+    func start(firstWordWait: Double = 7) {
+        waitForFirstWord = firstWordWait
         guard !isListening else { return }
         isListening = true
         session += 1
@@ -69,7 +76,10 @@ final class HatEar {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.taskHint = .dictation
+        request.contextualStrings = Self.hints
+        // Niente obbligo di riconoscimento sul Mac: quello del servizio di Apple capisce
+        // l'italiano molto meglio (prova di Andrea, 17/12/2026); macOS sceglie il migliore.
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -95,7 +105,7 @@ final class HatEar {
                 self?.received(text, isFinal: isFinal, failed: failed, session: current)
             }
         }
-        armSilence(seconds: Self.waitForFirstWord)
+        armSilence(seconds: waitForFirstWord)
     }
 
     private func received(_ text: String, isFinal: Bool, failed: Bool, session: Int) {

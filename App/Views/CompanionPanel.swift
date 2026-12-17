@@ -42,7 +42,8 @@ final class CompanionPanel {
     }
 
     private func appWentBehind() {
-        guard !dismissed, let model, model.hasKey, !model.steps.isEmpty || model.isBusy else { return }
+        guard !dismissed, let model, model.hasKey,
+              !model.steps.isEmpty || model.isBusy || model.voiceSession else { return }
         show(model)
     }
 
@@ -71,11 +72,29 @@ final class CompanionPanel {
         window.orderOut(nil)
     }
 
-    private func restoreMainWindow() {
+    /// `behind`: la finestra torna al suo posto senza passare davanti all'app che si sta usando.
+    private func restoreMainWindow(behind: Bool = false) {
         guard let window = hiddenWindow ?? mainWindow else { return }
         hiddenWindow = nil
-        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        if !window.isVisible {
+            if behind { window.orderBack(nil) } else { window.makeKeyAndOrderFront(nil) }
+        }
         Self.isHoldingMainWindow = false
+    }
+
+    /// Chiude la finestrella a fine sessione («ok grazie», tasto di chiusura, apertura di una
+    /// schermata dell'app). Con `bringAppFront` MascaMagic torna davanti.
+    func close(bringAppFront: Bool) {
+        dismissed = true
+        hide()
+        if bringAppFront {
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+            NSApp.activate(ignoringOtherApps: true)
+            restoreMainWindow()
+            mainWindow?.makeKeyAndOrderFront(nil)
+        } else {
+            restoreMainWindow(behind: true)
+        }
     }
 
     func hide() {
@@ -105,14 +124,10 @@ final class CompanionPanel {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.appearance = NSAppearance(named: .aqua)
-        let content = CompanionContent(assistant: model) { [weak self] in
-            // Prima si chiude la finestrella, poi si riporta davanti MascaMagic.
-            self?.dismissed = true
-            self?.hide()
-            NSRunningApplication.current.activate(options: [.activateAllWindows])
-            NSApp.activate(ignoringOtherApps: true)
-            self?.restoreMainWindow()
-            self?.mainWindow?.makeKeyAndOrderFront(nil)
+        let content = CompanionContent(assistant: model) { [weak self, weak model] in
+            // Finisce l'ascolto, si chiude la finestrella e MascaMagic torna davanti.
+            model?.closeVoiceSession()
+            self?.close(bringAppFront: true)
         }
         let hosting = FirstClickHostingView(rootView: content)
         hosting.frame = NSRect(origin: .zero, size: size)
@@ -136,7 +151,10 @@ private struct CompanionContent: View {
                 HatView(mood: assistant.mood, isThinking: assistant.isBusy)
                     .frame(width: 92, height: 92)
                 VStack(alignment: .leading, spacing: 6) {
-                    if assistant.isBusy {
+                    if assistant.isActing {
+                        Text("Lo faccio subito…")
+                            .font(.system(size: 22, weight: .bold))
+                    } else if assistant.isBusy {
                         Text("Ci sto pensando…")
                             .font(.system(size: 22, weight: .bold))
                     } else if let step = assistant.currentStep {
@@ -160,6 +178,18 @@ private struct CompanionContent: View {
                 }
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .overlay(alignment: .bottomLeading) {
+                    // Durante l'ascolto: lo dice, e mostra le parole man mano che le capisce.
+                    if assistant.isListening {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "waveform")
+                            Text(assistant.question.isEmpty ? "Ti ascolto…" : assistant.question)
+                                .lineLimit(2)
+                        }
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.coral)
+                    }
+                }
             }
             .frame(maxHeight: .infinity, alignment: .top)
             // Due righe: così ogni tasto ha lo spazio per la scritta intera.
@@ -169,6 +199,7 @@ private struct CompanionContent: View {
                         Text(step.actionLabel ?? "Aprilo per me").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(BigButtonStyle(kind: .primary, height: 48, fontSize: 17))
+                    .disabled(assistant.isBusy)
                 }
                 HStack(spacing: 10) {
                     if let step = assistant.currentStep {
@@ -177,14 +208,16 @@ private struct CompanionContent: View {
                             Text(isLast ? "Finito!" : "Fatto, e adesso?").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(BigButtonStyle(kind: step.action == nil ? .primary : .secondary, height: 48, fontSize: 17))
+                        .disabled(assistant.isBusy)
                     }
+                    // Sempre premibile: è il modo di chiudere anche mentre ascolta o lavora.
                     Button(action: goBack) {
-                        Text("Torna a MascaMagic").frame(maxWidth: .infinity)
+                        Text(assistant.voiceSession ? "Chiudi e torna a MascaMagic" : "Torna a MascaMagic")
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(BigButtonStyle(height: 48, fontSize: 17))
                 }
             }
-            .disabled(assistant.isBusy)
         }
         .padding(.horizontal, 18)
         .padding(.top, 26)

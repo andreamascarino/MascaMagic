@@ -30,6 +30,13 @@ public enum AssistantFeature: String, Sendable, CaseIterable {
     case scansione, converti, cerca
 }
 
+/// Tasti e scorciatoie che l'assistente può premere nell'app davanti (solo in modalità a voce).
+public enum AssistantKey: String, Sendable, CaseIterable {
+    case invio, tab, cancella, esc, spazio
+    case su, giu, sinistra, destra
+    case nuovo, salva, copia, incolla, taglia, annulla, selezionatutto
+}
+
 /// Cosa può aprire il cappello al posto della persona.
 public enum AssistantAction: Sendable, Hashable {
     /// `pane` è una chiave di `AssistantSettingsPanes`.
@@ -40,6 +47,19 @@ public enum AssistantAction: Sendable, Hashable {
     case openWebPage(URL)
     /// Una schermata di MascaMagic stesso.
     case openFeature(AssistantFeature)
+    /// Nuovo messaggio di posta, con quello che si sa già (anche tutto vuoto).
+    case newMail(to: String, subject: String, body: String)
+    /// Batte il testo nell'app davanti; con `inMainText` prima mette il cursore nella zona di testo principale.
+    case typeText(String, inMainText: Bool)
+    case pressKey(AssistantKey)
+
+    /// Vero per le azioni che agiscono dentro un'altra app (servono i permessi di Accessibilità).
+    public var controlsOtherApps: Bool {
+        switch self {
+        case .typeText, .pressKey: true
+        default: false
+        }
+    }
 }
 
 public struct AssistantStep: Sendable, Hashable, Identifiable {
@@ -62,11 +82,14 @@ public struct AssistantReply: Sendable, Hashable {
     public let mood: HatMood
     public let say: String
     public let steps: [AssistantStep]
+    /// In modalità a voce: la persona ha salutato («ok grazie») e l'ascolto si chiude.
+    public let done: Bool
 
-    public init(mood: HatMood, say: String, steps: [AssistantStep]) {
+    public init(mood: HatMood, say: String, steps: [AssistantStep], done: Bool = false) {
         self.mood = mood
         self.say = say
         self.steps = steps
+        self.done = done
     }
 }
 

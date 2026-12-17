@@ -43,6 +43,17 @@ private let fatti = MacFacts(facts: [MacFact(label: "macOS", value: "15.7")])
 private let rispostaJSON = #"{"umore":"fatto","frase":"Ecco","passi":[]}"#
 
 struct AssistantEngineTests {
+    @Test func domandaAVoceHaIlSegnoEUnaRispostaVeloce() async throws {
+        let t = AssistantFakeTransport([ok(rispostaJSON)])
+        let motore = AssistantEngine(apiKey: "sk-test", facts: fatti, transport: t)
+        _ = try await motore.ask("apri le mail", spoken: true)
+        let corpo = try json(await t.corpi[0])
+        #expect(corpo["output_config"]?["effort"]?.stringValue == "low")
+        let blocchi = corpo["messages"]?.arrayValue?[0]["content"]?.arrayValue
+        #expect(blocchi?[0]["text"]?.stringValue == "[A VOCE] apri le mail")
+        #expect(corpo["system"]?.stringValue?.contains("Modalità a voce") == true)
+    }
+
     @Test func primaRichiestaCorpoEIntestazioni() async throws {
         let t = AssistantFakeTransport([ok(rispostaJSON)])
         let motore = AssistantEngine(apiKey: "sk-test", facts: fatti, transport: t)
