@@ -40,6 +40,8 @@ private struct AssistantScreen: View {
         .padding(.vertical, 32)
         .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
+        .onAppear { assistant.screenAppeared() }
+        .onDisappear { assistant.screenDisappeared() }
     }
 
     // MARK: Conversazione
@@ -69,24 +71,24 @@ private struct AssistantScreen: View {
                     .textSelection(.enabled)
             }
             .frame(maxHeight: .infinity)
-            Button { assistant.attachScreen.toggle() } label: {
-                BigLabel(assistant.attachScreen ? "Guardo lo schermo: sì" : "Guardo lo schermo: no", systemImage: "display")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Theme.coral, lineWidth: 3)
-                    .opacity(assistant.attachScreen ? 1 : 0)
-            )
-            .disabled(assistant.isBusy)
-            .help("Quando è acceso, a ogni domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
             Button { assistant.speaksAloud.toggle() } label: {
                 BigLabel(assistant.speaksAloud ? "Leggi ad alta voce: sì" : "Leggi ad alta voce: no", systemImage: assistant.speaksAloud ? "speaker.wave.2" : "speaker.slash")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
             .help("MascaMagic legge le risposte ad alta voce.")
+            // Schermo e microfono sono accesi in partenza e stanno in piccolo: di solito non si toccano.
+            HStack(spacing: 8) {
+                SmallToggle(title: "Schermo", systemImage: "display", isOn: assistant.attachScreen) {
+                    assistant.attachScreen.toggle()
+                }
+                .help("Quando è acceso, a ogni domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
+                SmallToggle(title: "Microfono", systemImage: "mic", isOn: assistant.listensByItself) {
+                    assistant.listensByItself.toggle()
+                }
+                .help("Quando è acceso, MascaMagic si mette in ascolto da solo: basta fare la domanda a voce.")
+            }
+            .disabled(assistant.isBusy)
         }
     }
 
@@ -200,7 +202,18 @@ private struct AssistantScreen: View {
 
     private var inputRow: some View {
         HStack(spacing: 14) {
-            TextField("Scrivi qui la tua domanda", text: $assistant.question)
+            Button { assistant.toggleListening() } label: {
+                BigLabel(assistant.isListening ? "Ti ascolto…" : "Parla", systemImage: assistant.isListening ? "waveform" : "mic.fill")
+            }
+            .buttonStyle(BigButtonStyle(height: 56, fontSize: 20, minWidth: 170))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.coral, lineWidth: 3)
+                    .opacity(assistant.isListening ? 1 : 0)
+            )
+            .disabled(assistant.isBusy)
+            .help("Premi e fai la domanda a voce: quando smetti di parlare la domanda parte da sola.")
+            TextField(assistant.isListening ? "Parla pure, ti ascolto…" : "Scrivi qui la domanda, oppure premi Parla", text: $assistant.question)
                 .textFieldStyle(.plain)
                 .font(.system(size: 20))
                 .padding(.horizontal, 18)
@@ -212,6 +225,29 @@ private struct AssistantScreen: View {
                 .buttonStyle(BigButtonStyle(kind: .primary, height: 56, fontSize: 20, minWidth: 130))
                 .disabled(!assistant.canAsk)
         }
+    }
+}
+
+/// Interruttore piccolo e discreto: nome, e «sì» o «no».
+private struct SmallToggle: View {
+    let title: String
+    let systemImage: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                Text("\(title): \(isOn ? "sì" : "no")")
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Theme.inkSoft)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title): \(isOn ? "acceso" : "spento")")
     }
 }
 

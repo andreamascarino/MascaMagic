@@ -17,6 +17,8 @@ final class AssistantModel {
     var steps: [AssistantStep] = []
     var stepIndex = 0
     private(set) var isBusy = false
+    /// Vero mentre MascaMagic ascolta la domanda dal microfono.
+    private(set) var isListening = false
     private(set) var hasKey: Bool
     /// Vero mentre si crea la copia personale per un altro Mac.
     private(set) var isPreparingCopy = false
@@ -36,6 +38,21 @@ final class AssistantModel {
         didSet { UserDefaults.standard.set(attachScreen, forKey: Self.screenKey) }
     }
 
+    /// Se vero, MascaMagic ascolta da solo: quando si apre la schermata e dopo ogni risposta
+    /// senza passi. Acceso in partenza (scelta di Andrea) e ricordato.
+    var listensByItself: Bool {
+        didSet {
+            UserDefaults.standard.set(listensByItself, forKey: Self.listensKey)
+            if listensByItself {
+                autoListen()
+            } else if isListening {
+                ear.cancel()
+                isListening = false
+                if mood == .ascolto { mood = baseMood }
+            }
+        }
+    }
+
     var canAsk: Bool { !isBusy && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var currentStep: AssistantStep? { steps.indices.contains(stepIndex) ? steps[stepIndex] : nil }
 
@@ -43,11 +60,19 @@ final class AssistantModel {
 
     private static let speaksKey = "assistenteLeggeAdAltaVoce"
     private static let screenKey = "assistenteGuardaLoSchermo"
+    private static let listensKey = "assistenteAscoltaDaSolo"
+    /// Vero mentre la schermata dell'assistente è quella in vista.
+    @ObservationIgnored private var isOnScreen = false
+    /// L'ascolto in corso è partito da solo: se non sente niente finisce in silenzio.
+    @ObservationIgnored private var listeningIsAutomatic = false
+    /// Un problema del microfono si spiega una volta sola quando l'ascolto parte da solo.
+    @ObservationIgnored private var reportedEarProblem = false
     /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
     /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
     @ObservationIgnored private var askedScreenPermission = false
     @ObservationIgnored private var engine: AssistantEngine?
     @ObservationIgnored private let voice = HatVoice()
+    @ObservationIgnored private let ear = HatEar()
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Umore «di fondo»: quello dell'ultima risposta, a cui si torna dopo parlato e attese.
     @ObservationIgnored private var baseMood: HatMood = .contento
@@ -71,7 +96,11 @@ final class AssistantModel {
         let defaults = UserDefaults.standard
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
         self.attachScreen = defaults.object(forKey: Self.screenKey) as? Bool ?? true
+        self.listensByItself = defaults.object(forKey: Self.listensKey) as? Bool ?? true
         voice.onFinish = { [weak self] in self?.voiceFinished() }
+        ear.onText = { [weak self] text in self?.question = text }
+        ear.onEnd = { [weak self] text in self?.listeningEnded(text) }
+        ear.onProblem = { [weak self] problem in self?.listeningFailed(problem) }
         greet()
         restartIdleTimer()
         companion = CompanionPanel(model: self)
@@ -142,6 +171,98 @@ final class AssistantModel {
     private func voiceFinished() {
         if mood == .parlo { mood = baseMood }
         restartIdleTimer()
+        autoListen()
+    }
+
+    // MARK: Ascolto
+
+    /// La schermata dell'assistente è comparsa: se il microfono è acceso, si mette in ascolto.
+    func screenAppeared() {
+        isOnScreen = true
+        autoListen()
+    }
+
+    func screenDisappeared() {
+        isOnScreen = false
+        guard isListening else { return }
+        ear.cancel()
+        isListening = false
+        if mood == .ascolto { mood = baseMood }
+    }
+
+    /// Ascolto che parte da solo: solo con la schermata in vista, niente in corso e nessun
+    /// passo da seguire (lì si usano i tasti).
+    private func autoListen() {
+        guard listensByItself, isOnScreen, hasKey, NSApp.isActive,
+              !isBusy, !isListening, steps.isEmpty, mood != .parlo,
+              question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        startListening(automatic: true)
+    }
+
+    private func startListening(automatic: Bool) {
+        listeningIsAutomatic = automatic
+        isListening = true
+        mood = .ascolto
+        ear.start()
+    }
+
+    /// Tasto «Parla»: comincia ad ascoltare; premuto di nuovo, manda quello che ha capito.
+    func toggleListening() {
+        if isListening {
+            ear.stop()
+            return
+        }
+        guard !isBusy else { return }
+        markActivity()
+        voice.stop()
+        question = ""
+        startListening(automatic: false)
+    }
+
+    private func listeningEnded(_ text: String) {
+        isListening = false
+        mood = baseMood
+        if text.isEmpty {
+            if listeningIsAutomatic { return }
+            question = ""
+            show(.dubbio)
+            say = "Non ho sentito niente. Premi «Parla» e riprova, oppure scrivi la domanda."
+            return
+        }
+        question = text
+        ask()
+    }
+
+    private func listeningFailed(_ problem: HatEar.Problem) {
+        isListening = false
+        mood = baseMood
+        if listeningIsAutomatic {
+            // Partito da solo: lo si spiega una volta, poi si resta zitti finché non si preme «Parla».
+            if reportedEarProblem || !steps.isEmpty { return }
+            reportedEarProblem = true
+        }
+        question = ""
+        show(.scusa)
+        steps = []
+        stepIndex = 0
+        switch problem {
+        case .microphoneDenied:
+            say = "Per ascoltarti mi serve il microfono. Ti ho aperto le Impostazioni: accendi l'interruttore accanto a MascaMagic, poi premi di nuovo «Parla»."
+            Self.openPrivacy("Privacy_Microphone")
+        case .speechDenied:
+            say = "Per capire le parole mi serve il permesso «Riconoscimento vocale». Ti ho aperto le Impostazioni: accendi l'interruttore accanto a MascaMagic, poi premi di nuovo «Parla»."
+            Self.openPrivacy("Privacy_SpeechRecognition")
+        case .unavailable:
+            say = "Su questo Mac adesso non riesco ad ascoltare: non trovo il microfono o il riconoscimento della voce in italiano. Scrivimi la domanda."
+        case .failed:
+            say = "Non sono riuscito ad accendere il microfono. Riprova, oppure scrivimi la domanda."
+        }
+    }
+
+    private static func openPrivacy(_ anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: Domande
@@ -198,6 +319,7 @@ final class AssistantModel {
             steps = []
             stepIndex = 0
             speakIfNeeded(say)
+            if mood != .parlo { autoListen() }
         }
     }
 
@@ -213,6 +335,8 @@ final class AssistantModel {
         task = nil
         stopWaiting()
         voice.stop()
+        ear.cancel()
+        isListening = false
         let current = engine
         engine = nil
         if let current { Task { await current.reset() } }
@@ -242,6 +366,8 @@ final class AssistantModel {
             isBusy = false
             stopWaiting()
             restartIdleTimer()
+            // Se la risposta non viene letta ad alta voce, l'ascolto riparte subito.
+            if mood != .parlo { autoListen() }
         }
         guard let engine = makeEngine() else {
             showActivation(nil)
