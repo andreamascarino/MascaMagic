@@ -114,7 +114,7 @@ struct AssistantReplyParserTests {
          {"testo":"e","azione":{"tipo":"mascamagic","valore":"stampa"}},
          {"testo":"d","azione":{"tipo":"boh","valore":"x"}}]}
         """#)
-        #expect(r.steps.count == 4)
+        #expect(r.steps.count == 5)
         #expect(r.steps.allSatisfy { $0.action == nil && $0.actionLabel == nil })
     }
 
