@@ -39,7 +39,8 @@ public enum PageExporter {
         let source = maxDimension.flatMap { PageCleanup.downscaled(full, to: $0) } ?? full
         let resolution = Double(page.resolution) * Double(source.width) / Double(max(full.width, 1))
         let cleaned = PageCleanup.cleaned(
-            source, correction: PageCleanup.analyze(full, tilt: page.manualTilt), resolution: resolution, fromFeeder: page.fromFeeder
+            source, correction: PageCleanup.analyze(full, tilt: page.manualTilt, corrections: page.corrections),
+            resolution: resolution, fromFeeder: page.fromFeeder, paper: page.corrections.cleansEdges ? page.paperSize : nil
         )
         let kept = page.crop.flatMap { PageCleanup.cropped(cleaned.image, to: $0) } ?? cleaned.image
         guard let turned = PageCleanup.rotated(kept, quarterTurns: page.quarterTurns) else {
@@ -109,7 +110,7 @@ public enum PageExporter {
     /// sotto l'immagine, invisibile: il PDF si può cercare, selezionare e copiare.
     /// Le pagine si elaborano una alla volta, così molti fogli non riempiono la memoria.
     static func pdfData(
-        for pages: [ScannedPage], quality: Double, text: [ScannedPage.ID: [RecognizedLine]],
+        for pages: [ScannedPage], quality: Double, pureBlack: Bool = false, text: [ScannedPage.ID: [RecognizedLine]],
         image: (ScannedPage) throws -> CGImage
     ) throws -> Data {
         let data = NSMutableData()
@@ -120,13 +121,20 @@ public enum PageExporter {
         for page in pages {
             try autoreleasepool {
                 let source = try image(page)
-                let jpeg = try jpegData(for: source, resolution: page.resolution, quality: quality)
-                // Il JPEG passa nel PDF così com'è, senza essere ricompresso.
-                guard let provider = CGDataProvider(data: jpeg as CFData),
-                      let embedded = CGImage(
-                          jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-                      ) else {
-                    throw ScanError.io("impossibile creare la pagina PDF \(page.index + 1)")
+                let embedded: CGImage
+                if pureBlack {
+                    // Un bit per punto, compresso senza perdita: molto più leggero di un JPEG.
+                    embedded = try ColorConversion.oneBit(source)
+                } else {
+                    let jpeg = try jpegData(for: source, resolution: page.resolution, quality: quality)
+                    // Il JPEG passa nel PDF così com'è, senza essere ricompresso.
+                    guard let provider = CGDataProvider(data: jpeg as CFData),
+                          let image = CGImage(
+                              jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+                          ) else {
+                        throw ScanError.io("impossibile creare la pagina PDF \(page.index + 1)")
+                    }
+                    embedded = image
                 }
                 let dpi = Double(max(page.resolution, 1))
                 var box = CGRect(x: 0, y: 0, width: Double(source.width) * 72 / dpi, height: Double(source.height) * 72 / dpi)
@@ -174,7 +182,10 @@ public enum PageExporter {
             finished ? try finishedImage(from: page, mode: settings.colorMode) : try cgImage(from: page)
         }
         func writePDF(_ pages: [ScannedPage], to target: URL) throws {
-            try pdfData(for: pages, quality: settings.jpegQuality, text: text, image: image).write(to: target, options: .atomic)
+            try pdfData(
+                for: pages, quality: settings.jpegQuality, pureBlack: finished && settings.colorMode == .blackAndWhite,
+                text: text, image: image
+            ).write(to: target, options: .atomic)
         }
         do {
             switch settings.outputFormat {

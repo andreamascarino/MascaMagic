@@ -7,9 +7,44 @@ struct SettingsPane: View {
     @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
 
+    @State private var showsAdvanced = false
+
     private var caps: ScannerCapabilities? { model.capabilities }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if showsAdvanced {
+                AdvancedPane(model: model)
+            } else {
+                mainOptions
+            }
+            Rectangle().fill(Theme.lineStrong).frame(height: 1)
+            advancedButton
+        }
+        .disabled(model.isBusy)
+    }
+
+    /// Sempre in fondo alla colonna, nello stesso punto: apre le opzioni avanzate al posto delle altre e poi le richiude.
+    private var advancedButton: some View {
+        Button { showsAdvanced.toggle() } label: {
+            HStack(spacing: 10 * u) {
+                Text(showsAdvanced ? "Chiudi le opzioni avanzate" : "Opzioni avanzate")
+                Spacer()
+                if model.advanced != .normal, !showsAdvanced {
+                    Text("modificate").foregroundStyle(Theme.coral)
+                }
+                Image(systemName: showsAdvanced ? "chevron.down" : "chevron.up").accessibilityHidden(true)
+            }
+            .font(.system(size: 16 * u, weight: .semibold))
+            .foregroundStyle(Theme.inkSoft)
+            .padding(.horizontal, 26 * u)
+            .frame(maxWidth: .infinity, minHeight: 48 * u)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var mainOptions: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22 * u) {
                 section("Scanner") {
@@ -71,7 +106,6 @@ struct SettingsPane: View {
             .padding(.horizontal, 26 * u)
             .padding(.vertical, 22 * u)
         }
-        .disabled(model.isBusy)
     }
 
     private var rowDivider: some View {
@@ -191,6 +225,133 @@ private struct ChoiceTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// «Opzioni avanzate»: solo i valori che lo scanner in uso dichiara, più il tasto per tornare al normale.
+private struct AdvancedPane: View {
+    @Environment(\.uiScale) private var u
+    @Bindable var model: AppModel
+
+    private enum Tone: CaseIterable { case color, gray, black }
+
+    var body: some View {
+        let usable = model.usableAdvanced
+        let sizes = AdvancedOptions.paperSizes(for: model.capabilities, source: model.settings.source)
+        let resolutions: [Int?] = [nil] + AdvancedOptions.resolutions(for: model.capabilities).map { $0 }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18 * u) {
+                group("Risoluzione (dpi)") {
+                    SegmentRow(values: resolutions, selected: usable.resolution) { dpi in dpi.map { "\($0)" } ?? "Automatica" } pick: {
+                        model.advanced.resolution = $0
+                    }
+                }
+                group("Formato del foglio") {
+                    SegmentRow(values: sizes, selected: usable.paperSize) { $0.displayName } pick: { model.advanced.paperSize = $0 }
+                }
+                group("Colore") {
+                    SegmentRow(values: Tone.allCases, selected: tone, name: toneName, pick: pickTone)
+                    Text("Il nero puro rende i PDF molto leggeri, ma timbri e scritte chiare possono sparire.")
+                        .font(.system(size: 14 * u))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                group("Qualità del file") {
+                    SegmentRow(values: FileQuality.allCases, selected: usable.quality) { $0.displayName } pick: { model.advanced.quality = $0 }
+                }
+                group("Correzioni automatiche") {
+                    VStack(spacing: 0) {
+                        correction("Raddrizza il foglio", $model.advanced.corrections.straightens)
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                        correction("Pulisci i bordi", $model.advanced.corrections.cleansEdges)
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                        correction("Schiarisci la carta", $model.advanced.corrections.brightens)
+                    }
+                    .card()
+                }
+                Button { model.advanced = .normal } label: {
+                    Text("Torna ai valori normali").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(BigButtonStyle(fontSize: 17))
+                .disabled(model.advanced == .normal)
+            }
+            .padding(.horizontal, 26 * u)
+            .padding(.vertical, 22 * u)
+        }
+    }
+
+    private var tone: Tone {
+        model.settings.colorMode == .color ? .color : (model.advanced.pureBlack ? .black : .gray)
+    }
+
+    private func toneName(_ tone: Tone) -> String {
+        switch tone {
+        case .color: "Colore"
+        case .gray: "Grigi"
+        case .black: "Nero puro"
+        }
+    }
+
+    private func pickTone(_ tone: Tone) {
+        model.advanced.pureBlack = tone == .black
+        model.settings.colorMode = tone == .color ? .color : .grayscale
+    }
+
+    private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8 * u) {
+            Text(title).font(.system(size: 17 * u, weight: .bold))
+            content()
+        }
+    }
+
+    private func correction(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+                .font(.system(size: 17 * u))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.large)
+        .rowFrame()
+    }
+}
+
+/// Fila di scelte affiancate, tutte larghe uguali; quella attiva è piena di corallo.
+private struct SegmentRow<Value: Hashable>: View {
+    @Environment(\.uiScale) private var u
+    let values: [Value]
+    let selected: Value
+    let name: (Value) -> String
+    let pick: (Value) -> Void
+
+    init(values: [Value], selected: Value, name: @escaping (Value) -> String, pick: @escaping (Value) -> Void) {
+        self.values = values
+        self.selected = selected
+        self.name = name
+        self.pick = pick
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12 * u, style: .continuous)
+        HStack(spacing: 0) {
+            ForEach(values, id: \.self) { value in
+                Button { pick(value) } label: {
+                    Text(name(value))
+                        .font(.system(size: 16 * u, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(value == selected ? Color.white : Theme.ink)
+                        .padding(.horizontal, 4 * u)
+                        .frame(maxWidth: .infinity, minHeight: 44 * u)
+                        .background(value == selected ? Theme.coral : Color.white)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(value == selected ? .isSelected : [])
+            }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.lineStrong, lineWidth: 2))
     }
 }
 

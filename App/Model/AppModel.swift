@@ -27,6 +27,30 @@ final class AppModel {
         }
     }
 
+    /// «Opzioni avanzate», ricordate tra un avvio e l'altro.
+    var advanced: AdvancedOptions {
+        didSet {
+            guard advanced != oldValue else { return }
+            preferences.saveAdvancedOptions(advanced)
+            if advanced.corrections != oldValue.corrections {
+                // Vale anche per le pagine già in lista: cambia la loro forma, quindi il testo va riletto.
+                for index in pages.indices {
+                    pages[index].corrections = advanced.corrections
+                    readText(of: pages[index])
+                }
+                refreshAllPreviews()
+            } else if advanced.pureBlack != oldValue.pureBlack, settings.colorMode != .color {
+                refreshAllPreviews()
+            }
+        }
+    }
+
+    /// Opzioni avanzate valide per lo scanner e la sorgente in uso.
+    var usableAdvanced: AdvancedOptions { advanced.adapted(to: capabilities, source: settings.source) }
+
+    /// Tutto ciò che serve per scansionare e salvare: scelte dell'utente, automatismi, opzioni avanzate.
+    private var outputSettings: ScanSettings { settings.applying(usableAdvanced) }
+
     /// Pagine del documento corrente, così come le ha consegnate il motore (Brother: sempre a colori).
     private(set) var pages: [ScannedPage] = []
     /// Anteprime già convertite nel modo colore scelto e ridotte per lo schermo.
@@ -117,6 +141,7 @@ final class AppModel {
         self.library = library
         self.convert = ConvertModel(library: library)
         self.settings = preferences.loadSettings().automatic
+        self.advanced = preferences.loadAdvancedOptions()
         self.discovery = UnifiedDiscovery(engines: Self.engines(launch: launch, diagnostics: diagnostics))
         if launch.diagnostics {
             Task { await self.setDiagnostics(true) }
@@ -292,7 +317,11 @@ final class AppModel {
         isScanning = true
         progress = 0
         errorMessage = nil
-        let requested = capabilities.map { settings.automatic.adapted(to: $0) } ?? settings.automatic
+        var wanted = outputSettings
+        // Il nero puro lo fa l'app dopo le correzioni: allo scanner si chiedono i toni di grigio.
+        if wanted.colorMode == .blackAndWhite { wanted.colorMode = .grayscale }
+        let requested = capabilities.map { wanted.adapted(to: $0) } ?? wanted
+        let corrections = advanced.corrections
         scanTask = Task {
             defer {
                 isScanning = false
@@ -308,8 +337,10 @@ final class AppModel {
                     case let .progress(fraction, message):
                         progress = fraction
                         statusMessage = message
-                    case let .page(page):
+                    case var .page(page):
                         received += 1
+                        page.paperSize = requested.paperSize
+                        page.corrections = corrections
                         add(page)
                     case let .finished(count):
                         statusMessage = count == 1 ? "1 pagina acquisita" : "\(count) pagine acquisite"
@@ -379,7 +410,7 @@ final class AppModel {
             statusMessage = "Trascina il foglio con il mouse finché le righe sono dritte, poi premi «Va bene»"
             page.manualTilt = 0
         }
-        let mode = settings.colorMode
+        let mode = outputSettings.colorMode
         Task { [page] in
             let rendered = await Self.render(page, mode: mode)
             guard editPageID == id, pageEdit == edit else { return }
@@ -481,7 +512,7 @@ final class AppModel {
     // MARK: Anteprime
 
     private func renderPreview(of page: ScannedPage) {
-        let mode = settings.colorMode
+        let mode = outputSettings.colorMode
         let generation = previewGeneration
         Task {
             let rendered = await Self.render(page, mode: mode)
@@ -524,7 +555,7 @@ final class AppModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let snapshot = checkedPages
-        let current = settings.automatic
+        let current = outputSettings
         isSaving = true
         statusMessage = "Salvataggio in corso…"
         Task {

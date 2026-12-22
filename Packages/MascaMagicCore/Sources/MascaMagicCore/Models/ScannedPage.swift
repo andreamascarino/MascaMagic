@@ -76,6 +76,10 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     public var crop: PageCrop?
     /// Gradi in senso orario aggiunti a mano, oltre al raddrizzamento automatico.
     public var manualTilt: Double = 0
+    /// Formato chiesto allo scanner: se mancano pochi millimetri si riporta il foglio a questa misura.
+    public var paperSize: PaperSize = .a4
+    /// Correzioni automatiche da applicare.
+    public var corrections: PageCorrections = .all
 
     public static let maxManualTilt = 30.0
 
@@ -86,7 +90,8 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
 
     /// Vero se le due versioni della pagina si vedono uguali (stesso giro, stesso ritaglio).
     public func looksLike(_ other: ScannedPage) -> Bool {
-        id == other.id && quarterTurns == other.quarterTurns && crop == other.crop && manualTilt == other.manualTilt
+        id == other.id && quarterTurns == other.quarterTurns && crop == other.crop
+            && manualTilt == other.manualTilt && corrections == other.corrections
     }
 
     public init(

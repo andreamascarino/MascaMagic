@@ -37,6 +37,31 @@ public enum ColorConversion {
         return try RawImage(width: context.width, height: context.height, layout: .gray8, bytesPerRow: context.bytesPerRow, pixels: data)
     }
 
+    /// Immagine a un bit per punto (soglia 128): nei PDF pesa pochissimo.
+    static func oneBit(_ image: CGImage) throws(ScanError) -> CGImage {
+        let gray = try grayPixels(of: image)
+        let rowBytes = (gray.width + 7) / 8
+        var bits = Data(count: rowBytes * gray.height)
+        gray.pixels.withUnsafeBytes { source in
+            bits.withUnsafeMutableBytes { target in
+                for y in 0..<gray.height {
+                    for x in 0..<gray.width where source[y * gray.bytesPerRow + x] >= blackAndWhiteThreshold {
+                        target[y * rowBytes + x / 8] |= UInt8(0x80 >> (x % 8))
+                    }
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: bits as CFData),
+              let result = CGImage(
+                  width: gray.width, height: gray.height, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: rowBytes,
+                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+              ) else {
+            throw .io("impossibile creare l'immagine in bianco e nero \(image.width)×\(image.height)")
+        }
+        return result
+    }
+
     /// Disegna l'immagine in un contesto DeviceGray a 8 bit e, se richiesto, applica la soglia.
     private static func grayContext(drawing image: CGImage, threshold: UInt8?) throws(ScanError) -> CGContext {
         let width = image.width, height = image.height

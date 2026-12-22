@@ -101,6 +101,19 @@ struct PageCleanupTests {
         #expect(ScannedPage.limitedTilt(-90) == -ScannedPage.maxManualTilt)
     }
 
+    @Test("correzioni spente: niente raddrizzamento, bordi e livelli; la rotazione a mano resta")
+    func spente() {
+        var page = text(tilted: 4)
+        for y in 0..<700 { for x in 0..<8 { page[y * 500 + x] = 0 } }
+        let on = PageCleanup.analyze(gray: page, width: 500, height: 700)
+        #expect(on.skew != 0 && on.left > 0 && on.changesLevels)
+        let off = PageCleanup.analyze(
+            gray: page, width: 500, height: 700, tilt: 2,
+            corrections: PageCorrections(straightens: false, cleansEdges: false, brightens: false)
+        )
+        #expect(off.skew == -2 && !off.cropsEdges && !off.changesLevels)
+    }
+
     @Test("rumore e pagina vuota: nessuna rotazione")
     func nessunaInclinazione() {
         var seed: UInt64 = 7

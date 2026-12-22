@@ -57,7 +57,10 @@ public enum PageCleanup {
     /// Prudente per scelta: i livelli si toccano solo se si riconosce la carta (un tono chiaro che copre
     /// almeno un terzo della pagina), così le fotografie restano come sono.
     /// `tilt`: gradi in senso orario che l'utente aggiunge a mano; si tolgono dall'inclinazione da correggere.
-    public static func analyze(gray: [UInt8], width: Int, height: Int, bytesPerRow: Int? = nil, tilt: Double = 0) -> PageCorrection {
+    /// `corrections`: quali correzioni sono accese.
+    public static func analyze(
+        gray: [UInt8], width: Int, height: Int, bytesPerRow: Int? = nil, tilt: Double = 0, corrections: PageCorrections = .all
+    ) -> PageCorrection {
         let stride = bytesPerRow ?? width
         guard width >= 20, height >= 20, stride >= width, gray.count >= stride * (height - 1) + width else { return .none }
 
@@ -73,6 +76,7 @@ public enum PageCleanup {
         }
         /// Pixel da togliere partendo da un lato; 0 se la striscia manca o è troppo larga.
         func edge(_ count: Int, _ isDark: (Int) -> Bool) -> Int {
+            guard corrections.cleansEdges else { return 0 }
             let limit = max(1, Int(Double(count) * maxEdge))
             var found = 0
             while found <= limit, isDark(found) { found += 1 }
@@ -95,10 +99,10 @@ public enum PageCleanup {
             right: Double(right) / Double(width),
             top: Double(top) / Double(height),
             bottom: Double(bottom) / Double(height),
-            black: black,
-            white: white,
+            black: corrections.brightens ? black : 0,
+            white: corrections.brightens ? white : 255,
             // Senza carta riconoscibile è una fotografia: le sue linee non dicono se il foglio è storto.
-            skew: white == 255 ? 0 : skew(gray: gray, width: width, height: height, stride: stride),
+            skew: white == 255 || !corrections.straightens ? 0 : skew(gray: gray, width: width, height: height, stride: stride),
             cutAtTop: top == 0 && touchesTop(gray: gray, width: width, stride: stride, white: white)
         )
         correction.skew -= tilt
@@ -199,10 +203,10 @@ public enum PageCleanup {
     }
 
     /// Foglio su cui rimettere la pagina, in pixel, e quanto spazio bianco lasciare sopra.
-    /// Se manca solo qualche millimetro a un A4 (margini che lo scanner non legge) si torna all'A4 intero:
+    /// Se manca solo qualche millimetro al formato chiesto (margini che lo scanner non legge) si torna al foglio intero:
     /// dal vassoio manca l'inizio del foglio, dal vetro la fine.
-    static func canvas(width: Int, height: Int, resolution: Double, fromFeeder: Bool) -> (width: Int, height: Int, top: Int) {
-        let mm = PaperSize.a4.millimeters
+    static func canvas(width: Int, height: Int, resolution: Double, fromFeeder: Bool, paper: PaperSize = .a4) -> (width: Int, height: Int, top: Int) {
+        let mm = paper.millimeters
         let fullWidth = Int((mm.width / 25.4 * resolution).rounded()), fullHeight = Int((mm.height / 25.4 * resolution).rounded())
         guard resolution > 0, height < fullHeight, Double(height) >= Double(fullHeight) * 0.93,
               width <= fullWidth, Double(width) >= Double(fullWidth) * 0.95 else { return (width, height, 0) }
@@ -240,9 +244,10 @@ extension PageCleanup {
 
     /// Pagina ripulita, raddrizzata e riportata su un A4 intero; se qualcosa non riesce torna l'immagine di partenza.
     /// `cutAtTop` dice se in alto sembra mancare un pezzo di stampa: quello non si può ricostruire.
+    /// `paper` è il formato a cui riportare il foglio; `nil` = lasciarlo com'è.
     /// `correction` si calcola sempre sulla pagina a piena risoluzione, così anteprima e file coincidono.
     static func cleaned(
-        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool
+        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool, paper: PaperSize?
     ) -> (image: CGImage, cutAtTop: Bool) {
         var result = image
         if correction.cropsEdges {
@@ -256,16 +261,18 @@ extension PageCleanup {
             result = image.cropping(to: rect) ?? image
         }
         if correction.changesLevels { result = applyLevels(correction.levelTable, to: result) ?? result }
-        result = placed(result, correction: correction, resolution: resolution, fromFeeder: fromFeeder) ?? result
+        result = placed(result, correction: correction, resolution: resolution, fromFeeder: fromFeeder, paper: paper) ?? result
         return (result, correction.cutAtTop)
     }
 
     /// Mette la pagina sul foglio bianco finale girandola di `skew` gradi al contrario.
     private static func placed(
-        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool
+        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool, paper: PaperSize?
     ) -> CGImage? {
         let skew = correction.skew
-        let sheet = canvas(width: image.width, height: image.height, resolution: resolution, fromFeeder: fromFeeder)
+        let sheet = paper.map {
+            canvas(width: image.width, height: image.height, resolution: resolution, fromFeeder: fromFeeder, paper: $0)
+        } ?? (image.width, image.height, 0)
         guard skew != 0 || sheet.width != image.width || sheet.height != image.height else { return image }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
@@ -309,7 +316,7 @@ extension PageCleanup {
         return context.makeImage()
     }
 
-    static func analyze(_ image: CGImage, tilt: Double = 0) -> PageCorrection {
+    static func analyze(_ image: CGImage, tilt: Double = 0, corrections: PageCorrections = .all) -> PageCorrection {
         let scale = min(1, Double(analysisSize) / Double(max(image.width, image.height, 1)))
         let width = max(1, Int(Double(image.width) * scale)), height = max(1, Int(Double(image.height) * scale))
         guard let context = CGContext(
@@ -321,7 +328,7 @@ extension PageCleanup {
         guard let base = context.data else { return .none }
         let count = context.bytesPerRow * height
         let pixels = Array(UnsafeBufferPointer(start: base.bindMemory(to: UInt8.self, capacity: count), count: count))
-        return analyze(gray: pixels, width: width, height: height, bytesPerRow: context.bytesPerRow, tilt: tilt)
+        return analyze(gray: pixels, width: width, height: height, bytesPerRow: context.bytesPerRow, tilt: tilt, corrections: corrections)
     }
 
     private static func applyLevels(_ table: [UInt8], to image: CGImage) -> CGImage? {

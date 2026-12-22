@@ -80,6 +80,26 @@ struct PageExporterTests {
         #expect(!correction.cropsEdges)
     }
 
+    @Test("nero puro: nel PDF un bit per punto, molto più leggero dei grigi")
+    func pureBlackPDF() throws {
+        var pixels = Data(repeating: 235, count: 800 * 800)
+        for y in stride(from: 40, to: 760, by: 24) { for x in 60..<740 where (x / 5) % 3 != 0 { pixels[y * 800 + x] = 40 } }
+        let raw = try RawImage(width: 800, height: 800, layout: .gray8, pixels: pixels)
+        let page = ScannedPage(index: 0, image: .raw(raw), resolution: 100)
+        let bits = try ColorConversion.oneBit(PageExporter.cgImage(from: page))
+        #expect(bits.bitsPerPixel == 1)
+        let back = try ColorConversion.grayPixels(of: bits)
+        #expect(back.pixels[0] == 255)
+        #expect(back.pixels[40 * back.bytesPerRow + 66] == 0)
+        func size(_ mode: ColorMode) throws -> Int {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: url) }
+            try PageExporter.write([page], settings: ScanSettings(colorMode: mode, outputFormat: .pdf), finished: true, to: url)
+            return try Data(contentsOf: url).count
+        }
+        #expect(try size(.blackAndWhite) * 2 < size(.grayscale))
+    }
+
     @Test("rotazione a mano: gradi positivi girano in senso orario")
     func manualTilt() throws {
         // Riga nera orizzontale al centro: girata in senso orario, a destra scende.
