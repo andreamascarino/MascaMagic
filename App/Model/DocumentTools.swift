@@ -10,15 +10,30 @@ enum ConversionError: Error, LocalizedError, Sendable, Equatable {
     case unreadable(String)
     case noText
     case failed(String)
+    /// Serve un'app Apple (Pages, Numbers, Keynote) che su questo Mac non c'è.
+    case needsApp(file: String, app: String)
+    /// Serve LibreOffice, che su questo Mac non c'è.
+    case needsLibreOffice(file: String)
+    /// L'utente non ha dato il permesso di comandare l'altra app.
+    case automationDenied(app: String)
 
     var errorDescription: String? {
         switch self {
         case let .unsupported(name):
-            "Non so convertire «\(name)». Vanno bene foto, PDF, documenti Word, testi e pagine web salvate. "
+            "Non so convertire «\(name)». Vanno bene foto, PDF, documenti di Word, Pages, OpenOffice e WordCraft, "
+                + "tabelle, presentazioni, testi e pagine web salvate. "
                 + "Per gli altri file, aprili con il loro programma e scegli Archivio › Stampa › Salva come PDF."
         case let .unreadable(name): "Non riesco a leggere «\(name)»."
         case .noText: "In questo PDF non ho trovato testo da recuperare."
         case let .failed(detail): "Conversione non riuscita: \(detail)"
+        case let .needsApp(file, app):
+            "Per convertire «\(file)» serve \(app), che su questo Mac non c'è. Si scarica gratis dall'App Store."
+        case let .needsLibreOffice(file):
+            "Per convertire «\(file)» serve LibreOffice, che su questo Mac non c'è. "
+                + "È gratuito e si scarica da libreoffice.org."
+        case let .automationDenied(app):
+            "Manca il permesso di usare \(app). Apri Impostazioni di Sistema › Privacy e sicurezza › Automazione, "
+                + "attiva \(app) sotto il nome di questa app e riprova."
         }
     }
 }
@@ -109,9 +124,10 @@ enum DocumentConverter {
     static let pageSize = NSSize(width: 595, height: 842)
     static let margin: CGFloat = 56
 
-    /// Tipi di documento di testo che macOS sa leggere da solo.
+    /// Tipi di documento accettati oltre a foto e PDF: testi che macOS legge da solo e documenti
+    /// che passano da Pages, Numbers, Keynote o LibreOffice (elenco in `ConversionFormats`).
     static var textDocumentTypes: [UTType] {
-        let byExtension = ["docx", "doc", "odt"].compactMap { UTType(filenameExtension: $0) }
+        let byExtension = ConversionFormats.documentExtensions.compactMap { UTType(filenameExtension: $0) }
         return [.rtf, .rtfd, .plainText, .html, .webArchive] + byExtension
     }
 
@@ -129,18 +145,62 @@ enum DocumentConverter {
 
     // MARK: Verso PDF
 
-    /// Crea un PDF da uno o più file. Più foto o PDF insieme diventano un solo PDF, nell'ordine dato.
+    /// Crea un PDF da uno o più file. Più file insieme diventano un solo PDF, nell'ordine dato.
     nonisolated static func makePDF(from sources: [URL], to destination: URL) async throws(ConversionError) {
         guard let first = sources.first else { throw ConversionError.failed("nessun documento scelto.") }
         if sources.allSatisfy(isPageSource) {
             try mergePages(of: sources, to: destination)
-        } else if sources.count == 1, let type = contentType(of: first),
-                  textDocumentTypes.contains(where: { type.conforms(to: $0) }) {
-            try await printTextDocument(at: first, to: destination)
-        } else if sources.count > 1 {
-            throw ConversionError.failed("insieme si possono convertire solo foto e PDF. Scegli un documento alla volta.")
-        } else {
-            throw ConversionError.unsupported(first.lastPathComponent)
+            return
+        }
+        if sources.count == 1 {
+            try await convertDocument(first, to: destination)
+            return
+        }
+        // Più documenti: ognuno diventa un PDF provvisorio, poi le pagine si accodano.
+        let manager = FileManager.default
+        let folder = destination.deletingLastPathComponent().appendingPathComponent("parti", isDirectory: true)
+        defer { try? manager.removeItem(at: folder) }
+        do {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            throw ConversionError.failed(error.localizedDescription)
+        }
+        var pieces: [URL] = []
+        for (index, source) in sources.enumerated() {
+            if isPageSource(source) {
+                pieces.append(source)
+            } else {
+                let piece = folder.appendingPathComponent("\(index).pdf")
+                try await convertDocument(source, to: piece)
+                pieces.append(piece)
+            }
+        }
+        try mergePages(of: pieces, to: destination)
+    }
+
+    /// Porta in PDF un documento che non è né una foto né un PDF, per la strada adatta alla sua estensione.
+    nonisolated private static func convertDocument(
+        _ source: URL, to destination: URL
+    ) async throws(ConversionError) {
+        switch ConversionFormats.route(forExtension: source.pathExtension) {
+        case let .text(plain):
+            try await printTextDocument(at: source, to: destination, plain: plain)
+        case let .iWork(app):
+            try await ExternalConverter.exportWithIWork(app, source: source, to: destination)
+        case .libreOffice:
+            try await ExternalConverter.convertWithLibreOffice(source: source, to: destination)
+        case nil:
+            // Estensione fuori elenco: vale ancora il tipo che macOS le attribuisce.
+            guard let type = contentType(of: source) else {
+                throw ConversionError.unsupported(source.lastPathComponent)
+            }
+            if [UTType.rtf, .rtfd, .html, .webArchive].contains(where: { type.conforms(to: $0) }) {
+                try await printTextDocument(at: source, to: destination, plain: false)
+            } else if type.conforms(to: .plainText) {
+                try await printTextDocument(at: source, to: destination, plain: true)
+            } else {
+                throw ConversionError.unsupported(source.lastPathComponent)
+            }
         }
     }
 
@@ -181,10 +241,15 @@ enum DocumentConverter {
 
     /// Documenti di testo: macOS li legge, poi si impaginano in A4 come farebbe la stampa.
     @MainActor
-    private static func printTextDocument(at source: URL, to destination: URL) throws(ConversionError) {
+    private static func printTextDocument(
+        at source: URL, to destination: URL, plain: Bool
+    ) throws(ConversionError) {
         let text: NSAttributedString
         do {
-            text = try NSAttributedString(url: source, options: [:], documentAttributes: nil)
+            // Markdown e LaTeX si stampano così come sono scritti, senza interpretarli.
+            let options: [NSAttributedString.DocumentReadingOptionKey: Any] =
+                plain ? [.documentType: NSAttributedString.DocumentType.plain] : [:]
+            text = try NSAttributedString(url: source, options: options, documentAttributes: nil)
         } catch {
             throw ConversionError.unreadable(source.lastPathComponent)
         }
