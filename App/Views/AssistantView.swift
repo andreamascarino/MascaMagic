@@ -17,16 +17,17 @@ struct AssistantView: View {
 }
 
 private struct AssistantScreen: View {
+    @Environment(\.uiScale) private var u
     @Bindable var assistant: AssistantModel
     /// Il mouse è sopra il personaggio: ride e si agita.
     @State private var isTickled = false
     let goHome: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 18) {
+        VStack(alignment: .leading, spacing: 20 * u) {
+            HStack(spacing: 18 * u) {
                 BackButton(action: goHome)
-                Text("Chiedi a MascaMagic").font(.system(size: 30, weight: .bold))
+                Text("Chiedi a MascaMagic").font(.system(size: 30 * u, weight: .bold))
                 Spacer()
                 if assistant.hasKey {
                     Button("Nuova domanda") { assistant.newConversation() }
@@ -40,18 +41,18 @@ private struct AssistantScreen: View {
                 ActivationView(assistant: assistant)
             }
         }
-        .padding(.horizontal, 44)
-        .padding(.vertical, 32)
-        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 44 * u)
+        .padding(.vertical, 32 * u)
+        .frame(maxWidth: 1600 * u, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
     }
 
     // MARK: Conversazione
 
     private var conversation: some View {
-        VStack(spacing: 18) {
-            HStack(alignment: .top, spacing: 28) {
-                hatColumn.frame(width: 320)
+        VStack(spacing: 18 * u) {
+            HStack(alignment: .top, spacing: 28 * u) {
+                hatColumn.frame(width: 320 * u)
                 answerColumn
             }
             .frame(maxHeight: .infinity)
@@ -60,13 +61,13 @@ private struct AssistantScreen: View {
     }
 
     private var hatColumn: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 14 * u) {
             HatView(mood: assistant.mood, isThinking: assistant.isBusy, isCrazy: isTickled)
-                .frame(width: 240, height: 240)
+                .frame(width: 240 * u, height: 240 * u)
                 .onHover { isTickled = $0 }
             ScrollView {
                 Text(assistant.say)
-                    .font(.system(size: assistant.say.count > 110 ? 17 : 20, weight: .bold))
+                    .font(.system(size: assistant.say.count > 110 ? 17 * u : 20 * u, weight: .bold))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
@@ -80,7 +81,7 @@ private struct AssistantScreen: View {
             .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
             .help("MascaMagic legge le risposte ad alta voce.")
             // Lo schermo è acceso in partenza e sta in piccolo: di solito non si tocca.
-            HStack(spacing: 8) {
+            HStack(spacing: 8 * u) {
                 SmallToggle(title: "Schermo", systemImage: "display", isOn: assistant.attachScreen) {
                     assistant.attachScreen.toggle()
                 }
@@ -91,21 +92,21 @@ private struct AssistantScreen: View {
     }
 
     private var answerColumn: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14 * u) {
             // Il fumetto ha sempre lo stesso spazio, così il riquadro sotto non salta.
             HStack {
-                Spacer(minLength: 60)
+                Spacer(minLength: 60 * u)
                 if let question = assistant.lastQuestion {
                     Text(question)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 22 * u, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(bubbleColor))
+                        .padding(.horizontal, 20 * u)
+                        .padding(.vertical, 12 * u)
+                        .background(RoundedRectangle(cornerRadius: 22 * u, style: .continuous).fill(bubbleColor))
                 }
             }
-            .frame(height: 76, alignment: .trailing)
+            .frame(height: 76 * u, alignment: .trailing)
             card
         }
     }
@@ -114,9 +115,9 @@ private struct AssistantScreen: View {
         VStack(spacing: 0) {
             Group {
                 if assistant.isBusy {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 18 * u) {
                         ProgressView().controlSize(.large)
-                        Text("Ci sto pensando…").font(.system(size: 26, weight: .bold))
+                        Text("Ci sto pensando…").font(.system(size: 26 * u, weight: .bold))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let step = assistant.currentStep {
@@ -128,27 +129,27 @@ private struct AssistantScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if !assistant.steps.isEmpty {
                 buttonRow
-                    .padding(.top, 14)
+                    .padding(.top, 14 * u)
             }
         }
-        .padding(26)
+        .padding(26 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .card(cornerRadius: 22)
     }
 
     private func stepContent(_ step: AssistantStep) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 14 * u) {
                 Text("PASSO \(assistant.stepIndex + 1) DI \(assistant.steps.count)")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16 * u, weight: .bold))
                     .foregroundStyle(Theme.coral)
                 Text(step.text)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 28 * u, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                 if let detail = step.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 20))
+                        .font(.system(size: 20 * u))
                         .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
@@ -159,12 +160,12 @@ private struct AssistantScreen: View {
     }
 
     private var examples: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14 * u) {
             Text("Prova a chiedere, per esempio:")
-                .font(.system(size: 20))
+                .font(.system(size: 20 * u))
                 .foregroundStyle(Theme.inkSoft)
             ForEach(
-                ["Non trovo una foto che ho scaricato", "Come faccio a ingrandire le scritte?", "La stampante non stampa"],
+                ["Non trovo una foto che ho scaricato", "Come faccio a ingrandire le scritte?", "La stampante non stampa", "Come svuoto il cestino?"],
                 id: \.self
             ) { example in
                 Button {
@@ -184,7 +185,7 @@ private struct AssistantScreen: View {
         let step = assistant.currentStep
         let isLast = assistant.stepIndex + 1 >= assistant.steps.count
         let hasAction = step?.action != nil
-        return HStack(spacing: 14) {
+        return HStack(spacing: 14 * u) {
             if let step, let action = step.action {
                 Button { assistant.perform(action) } label: { Text(step.actionLabel ?? "Aprilo per me") }
                     .buttonStyle(BigButtonStyle(kind: .primary, height: 52, fontSize: 18, minWidth: 200))
@@ -199,13 +200,13 @@ private struct AssistantScreen: View {
     }
 
     private var inputRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 14 * u) {
             Button { assistant.toggleListening() } label: {
                 BigLabel(assistant.voiceSession ? "Ti ascolto…" : "Parla", systemImage: assistant.voiceSession ? "waveform" : "mic.fill")
             }
             .buttonStyle(BigButtonStyle(height: 56, fontSize: 20, minWidth: 170))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 18 * u, style: .continuous)
                     .strokeBorder(Theme.coral, lineWidth: 3)
                     .opacity(assistant.voiceSession ? 1 : 0)
             )
@@ -214,11 +215,11 @@ private struct AssistantScreen: View {
             .help(assistant.voiceSession ? "Premi per smettere di ascoltare. Puoi anche dire «grazie MascaMagic»." : "Premi e parla: ti ascolto finché non premi di nuovo.")
             TextField(assistant.voiceSession ? "Parla pure. Per smettere premi di nuovo il tasto" : "Scrivi qui la domanda, oppure premi Parla", text: $assistant.question)
                 .textFieldStyle(.plain)
-                .font(.system(size: 20))
-                .padding(.horizontal, 18)
-                .frame(height: 56)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
+                .font(.system(size: 20 * u))
+                .padding(.horizontal, 18 * u)
+                .frame(height: 56 * u)
+                .background(RoundedRectangle(cornerRadius: 18 * u, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 18 * u, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
                 .onSubmit { assistant.ask() }
             Button { assistant.ask() } label: { Text("Chiedi") }
                 .buttonStyle(BigButtonStyle(kind: .primary, height: 56, fontSize: 20, minWidth: 130))
@@ -229,6 +230,7 @@ private struct AssistantScreen: View {
 
 /// Interruttore piccolo e discreto: nome, e «sì» o «no».
 private struct SmallToggle: View {
+    @Environment(\.uiScale) private var u
     let title: String
     let systemImage: String
     let isOn: Bool
@@ -236,13 +238,13 @@ private struct SmallToggle: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 5 * u) {
                 Image(systemName: systemImage)
                 Text("\(title): \(isOn ? "sì" : "no")")
             }
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: 13 * u, weight: .medium))
             .foregroundStyle(Theme.inkSoft)
-            .frame(maxWidth: .infinity, minHeight: 30)
+            .frame(maxWidth: .infinity, minHeight: 30 * u)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -252,38 +254,39 @@ private struct SmallToggle: View {
 
 /// Attivazione: la chiave si incolla una volta sola e va nel Portachiavi.
 private struct ActivationView: View {
+    @Environment(\.uiScale) private var u
     @Bindable var assistant: AssistantModel
     @State private var keyText = ""
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 22 * u) {
             Spacer(minLength: 0)
             HatView(mood: .scusa)
-                .frame(width: 200, height: 200)
+                .frame(width: 200 * u, height: 200 * u)
             Text("MascaMagic va attivato una volta sola. Incolla qui la chiave e premi Attiva.")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 22 * u, weight: .bold))
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 640)
+                .frame(maxWidth: 640 * u)
             if let note = assistant.activationNote {
                 Text(note)
-                    .font(.system(size: 18))
+                    .font(.system(size: 18 * u))
                     .foregroundStyle(Theme.coral)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 640)
+                    .frame(maxWidth: 640 * u)
             }
             SecureField("Incolla qui la chiave", text: $keyText)
                 .textFieldStyle(.plain)
-                .font(.system(size: 20))
-                .padding(.horizontal, 18)
-                .frame(width: 560, height: 56)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
+                .font(.system(size: 20 * u))
+                .padding(.horizontal, 18 * u)
+                .frame(width: 560 * u, height: 56 * u)
+                .background(RoundedRectangle(cornerRadius: 18 * u, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 18 * u, style: .continuous).strokeBorder(Theme.lineStrong, lineWidth: 2))
                 .onSubmit(activate)
             Button("Attiva", action: activate)
                 .buttonStyle(BigButtonStyle(kind: .primary, height: 56, fontSize: 20, minWidth: 180))
                 .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Text("La chiave resta solo nel Portachiavi di questo Mac.")
-                .font(.system(size: 16))
+                .font(.system(size: 16 * u))
                 .foregroundStyle(Theme.inkSoft)
             Spacer(minLength: 0)
         }

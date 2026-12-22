@@ -8,7 +8,7 @@ connessione TCP alla porta 54921, saluto, geometria a 300 e 150 DPI, una scansio
 
 1. Accendi la Brother e appoggia un foglio qualsiasi sul **piano** (vetro), lasciando vuoto l'alimentatore.
 2. Apri l'ultima esecuzione riuscita del workflow **Release** su GitHub
-   (Actions → Release) e scarica l'artifact **MascaMagic-dmg** nella cartella Download.
+   (Actions → Release) e scarica l'artifact **MascaMagic-‹versione›-‹build›** nella cartella Download.
    Non serve aprirlo: se Safari lo decomprime da solo va bene lo stesso.
 
 ## Blocco da incollare nel Terminale
@@ -18,16 +18,16 @@ OUT=~/Desktop/MascaMagic-diagnostica-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT" ~/MascaMagic-diag
 {
 echo "== Ricerca del download"
-TROVATI=$( { mdfind -name MascaMagic-dmg; mdfind -name MascaMagic.dmg; find ~ -maxdepth 3 \( -name 'MascaMagic-dmg*' -o -name 'MascaMagic.dmg' \) -not -path '*/Library/*' 2>/dev/null; } | sort -u )
+TROVATI=$( { mdfind -name MascaMagic-; mdfind -name MascaMagic.dmg; find ~ -maxdepth 3 \( -name 'MascaMagic-*' -o -name 'MascaMagic.dmg' \) -not -path '*/Library/*' 2>/dev/null; } | sort -u )
 echo "$TROVATI"
 TMPD=$(mktemp -d /tmp/mascamagic-zip.XXXXXX)
 N=0
 for F in ${(f)TROVATI}; do if [[ "$F" == *.zip ]]; then N=$((N+1)); ditto -x -k "$F" "$TMPD/$N"; fi; done
 DMG=""
-for F in ${(f)TROVATI} $TMPD/*/MascaMagic.dmg(N); do if [[ "$F" == *MascaMagic.dmg && -f "$F" ]]; then if [[ -z "$DMG" || "$F" -nt "$DMG" ]]; then DMG="$F"; fi; fi; done
+for F in ${(f)TROVATI} $TMPD/*/MascaMagic*.dmg(N); do if [[ "$F" == *MascaMagic*.dmg && -f "$F" ]]; then if [[ -z "$DMG" || "$F" -nt "$DMG" ]]; then DMG="$F"; fi; fi; done
 echo "== DMG usato: $DMG"
 if [[ -z "$DMG" ]]; then
-echo "DMG NON TROVATO: scarica MascaMagic-dmg dalla pagina della Release e ripeti il blocco"
+echo "DMG NON TROVATO: scarica il DMG dalla pagina della Release e ripeti il blocco"
 else
 xattr -dr com.apple.quarantine "$DMG"
 MNT=$(mktemp -d /tmp/mascamagic.XXXXXX)

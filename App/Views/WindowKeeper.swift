@@ -40,6 +40,8 @@ struct WindowKeeper: NSViewRepresentable {
                 }
             }
             guard let area = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+            // Chi l'aveva già allargata di suo la ritrova com'era.
+            guard window.frame.width < Self.wanted.width || window.frame.height < Self.wanted.height else { return save() }
             let width = min(Self.wanted.width, area.width * 0.94), height = min(Self.wanted.height, area.height * 0.94)
             window.setFrame(
                 NSRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height), display: true

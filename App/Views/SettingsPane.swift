@@ -4,24 +4,25 @@ import SwiftUI
 /// Opzioni a destra: scanner trovati, da dove arrivano i fogli, colore, formato del file.
 /// Il resto (risoluzione, A4, qualità, pulizia, testo cercabile) è automatico: vedi `ScanSettings.automatic`.
 struct SettingsPane: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
 
     private var caps: ScannerCapabilities? { model.capabilities }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 22 * u) {
                 section("Scanner") {
                     scannerList
                 }
                 if let entry = model.selectedEntry {
                     protocolFooter(for: entry)
-                        .padding(.top, -12)
+                        .padding(.top, -12 * u)
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Dove sono i fogli").font(.system(size: 19, weight: .bold))
-                    HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    Text("Dove sono i fogli").font(.system(size: 19 * u, weight: .bold))
+                    HStack(spacing: 12 * u) {
                         ChoiceTile("Vetro", systemImage: "doc", isOn: model.settings.source == .flatbed) {
                             model.settings.source = .flatbed
                         }
@@ -33,14 +34,14 @@ struct SettingsPane: View {
                     }
                     // Altezza fissa: cambiando scelta, i tasti sotto non si spostano.
                     Text(sourceHint)
-                        .font(.system(size: 16))
+                        .font(.system(size: 16 * u))
                         .foregroundStyle(Theme.inkSoft)
-                        .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, minHeight: 42 * u, alignment: .topLeading)
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Colore").font(.system(size: 19, weight: .bold))
-                    HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    Text("Colore").font(.system(size: 19 * u, weight: .bold))
+                    HStack(spacing: 12 * u) {
                         ChoiceTile("Colore", systemImage: "paintpalette", isOn: model.settings.colorMode == .color) {
                             model.settings.colorMode = .color
                         }
@@ -60,15 +61,15 @@ struct SettingsPane: View {
                 }
                 if let description = model.saveDescription {
                     Text(description)
-                        .font(.system(size: 15))
+                        .font(.system(size: 15 * u))
                         .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, -12)
+                        .padding(.top, -12 * u)
                 }
             }
-            .font(.system(size: 18))
-            .padding(.horizontal, 26)
-            .padding(.vertical, 22)
+            .font(.system(size: 18 * u))
+            .padding(.horizontal, 26 * u)
+            .padding(.vertical, 22 * u)
         }
         .disabled(model.isBusy)
     }
@@ -78,8 +79,8 @@ struct SettingsPane: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 19, weight: .bold))
+        VStack(alignment: .leading, spacing: 10 * u) {
+            Text(title).font(.system(size: 19 * u, weight: .bold))
             VStack(spacing: 0) { content() }
                 .card()
         }
@@ -96,7 +97,7 @@ struct SettingsPane: View {
                 }
                 .rowFrame()
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: 10 * u) {
                     ProgressView().controlSize(.small)
                     Text("Ricerca in corso…").foregroundStyle(Theme.inkSoft)
                     Spacer()
@@ -122,7 +123,7 @@ struct SettingsPane: View {
         var text = "Protocollo: \(device.protocolKind.displayName) · \(AppModel.describe(device.endpoint))"
         let others = entry.availableProtocols.dropFirst().map(\.displayName)
         if !others.isEmpty { text += "\nRaggiungibile anche con: " + others.joined(separator: ", ") }
-        return Text(text).font(.system(size: 12)).foregroundStyle(Theme.inkSoft).textSelection(.enabled)
+        return Text(text).font(.system(size: 12 * u)).foregroundStyle(Theme.inkSoft).textSelection(.enabled)
     }
 
     /// Finché lo scanner non ha detto che cosa sa fare, entrambe le scelte restano libere.
@@ -138,15 +139,22 @@ struct SettingsPane: View {
 
 private extension View {
     /// Misure comuni delle righe di opzione: alte 52 punti, con margine laterale.
-    func rowFrame() -> some View {
-        self
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    func rowFrame() -> some View { modifier(RowFrame()) }
+}
+
+private struct RowFrame: ViewModifier {
+    @Environment(\.uiScale) private var u
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 20 * u)
+            .frame(maxWidth: .infinity, minHeight: 52 * u, alignment: .leading)
     }
 }
 
 /// Tasto grande con icona per scegliere tra due possibilità affiancate; quella attiva è bordata di corallo.
 private struct ChoiceTile: View {
+    @Environment(\.uiScale) private var u
     let title: String
     let systemImage: String
     let isOn: Bool
@@ -161,21 +169,21 @@ private struct ChoiceTile: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18 * u, style: .continuous)
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: 8 * u) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: 26 * u, weight: .semibold))
                     .foregroundStyle(isOn ? Theme.coral : Theme.inkSoft)
-                    .frame(height: 32)
+                    .frame(height: 32 * u)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 18 * u, weight: .bold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            .frame(maxWidth: .infinity, minHeight: 92)
+            .frame(maxWidth: .infinity, minHeight: 92 * u)
             .background(shape.fill(isOn ? Theme.coralTint : Color.white))
             .overlay(shape.strokeBorder(isOn ? Theme.coral : Theme.lineStrong, lineWidth: isOn ? 3 : 2))
             .contentShape(shape)
@@ -188,19 +196,20 @@ private struct ChoiceTile: View {
 
 /// Scelta tra JPG e PDF con due tasti grandi affiancati.
 private struct FormatSwitch: View {
+    @Environment(\.uiScale) private var u
     @Binding var selection: OutputFormat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12 * u, style: .continuous)
         HStack(spacing: 0) {
             ForEach(OutputFormat.allCases, id: \.self) { format in
                 Button {
                     selection = format
                 } label: {
                     Text(format.displayName)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 17 * u, weight: .semibold))
                         .foregroundStyle(format == selection ? Color.white : Theme.ink)
-                        .frame(width: 84, height: 38)
+                        .frame(width: 84 * u, height: 38 * u)
                         .background(format == selection ? Theme.coral : Color.white)
                         .contentShape(Rectangle())
                 }
@@ -215,6 +224,7 @@ private struct FormatSwitch: View {
 
 /// Riga dell'elenco scanner: nome e, se ce n'è più di uno, il segno di quello scelto.
 private struct ScannerRow: View {
+    @Environment(\.uiScale) private var u
     let entry: ScannerEntry
     let isSelected: Bool
     let showsChoice: Bool
@@ -222,13 +232,13 @@ private struct ScannerRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: 12 * u) {
                 if showsChoice {
                     Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                        .font(.system(size: 20))
+                        .font(.system(size: 20 * u))
                         .foregroundStyle(isSelected ? Theme.coral : Theme.inkSoft)
                 } else {
-                    Circle().fill(Theme.ok).frame(width: 14, height: 14)
+                    Circle().fill(Theme.ok).frame(width: 14 * u, height: 14 * u)
                 }
                 Text(entry.displayName)
                     .fontWeight(.semibold)
