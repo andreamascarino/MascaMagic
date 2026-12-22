@@ -54,5 +54,7 @@ jobs:
             -destination 'generic/platform=macOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            | tee xcodebuild.log | grep -E "error:|warning:|BUILD" || true
-          test "${PIPESTATUS[0]}" -eq 0
+            > xcodebuild.log 2>&1 && esito=0 || esito=$?
+          grep -E "error:|warning:|BUILD" xcodebuild.log || true
+          echo "Esito di xcodebuild: $esito"
+          exit "$esito"

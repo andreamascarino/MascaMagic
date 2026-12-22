@@ -40,6 +40,12 @@ Tavola approvata da Andrea il 15/12/2026.
 - ✅ Cerca tra i documenti salvati dall'app, per nome e per testo contenuto.
 - ⏳ Prova di Andrea sul Mac: resa dei menu delle opzioni, conversioni con documenti veri, riconoscimento del testo.
 
+## Il Cappello, assistente per i dubbi sul Mac 🔄
+- ✅ Motore nel pacchetto (richiesta a Claude, fatti del Mac, risposta a passi) con test e server finto.
+- ✅ Schermata «Chiedi al cappello»: personaggio con faccine e mosse, passi uno alla volta, «Guarda il mio schermo», voce, chiave nel Portachiavi.
+- ⏳ Prova dal vero con una chiave e una serie di domande tipiche.
+- ⏳ Secondo passo: bacchetta che indica il punto sullo schermo, dettatura, riordino di file e cartelle con anteprima e annulla.
+
 ## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳
 - Verifica dal vero del motore ImageCaptureCore (USB e driver ICA).
 - ADF fronte-retro su eSCL.

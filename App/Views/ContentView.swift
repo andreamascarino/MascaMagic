@@ -12,6 +12,7 @@ struct ContentView: View {
             case .scan: ScanView(model: model)
             case .convert: ConvertView(model: model)
             case .search: SearchView(model: model)
+            case .assistant: AssistantView(model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

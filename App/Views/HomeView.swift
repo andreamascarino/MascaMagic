@@ -15,7 +15,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Cosa vuoi fare?")
                         .font(.system(size: 34, weight: .bold))
-                    Text("Scegli uno dei tre tasti.")
+                    Text("Scegli un tasto.")
                         .font(.system(size: 18))
                         .foregroundStyle(Theme.inkSoft)
                 }
@@ -37,7 +37,11 @@ struct HomeView: View {
                     systemImage: "magnifyingglass"
                 ) { model.screen = .search }
             }
-            .frame(maxHeight: 420)
+            .frame(maxHeight: 340)
+            HomeWideTile(
+                title: "Chiedi a MascaMagic",
+                text: "Hai un dubbio sul Mac? Te lo spiega lui, un passo alla volta."
+            ) { model.screen = .assistant }
             HStack(spacing: 10) {
                 Circle()
                     .fill(model.selectedEntry == nil ? Theme.lineStrong : Theme.ok)
@@ -97,6 +101,42 @@ private struct HomeTile: View {
             }
             .padding(30)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(shape.fill(Color.white))
+            .overlay(shape.strokeBorder(isHovering ? Theme.coral : Theme.line, lineWidth: isHovering ? 3 : 2))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+    }
+}
+
+/// Riquadro largo sotto i tre tasti: porta all'assistente.
+private struct HomeWideTile: View {
+    let title: String
+    let text: String
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 22) {
+                HatView(mood: .contento, isCrazy: isHovering)
+                    .frame(width: 84, height: 84)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(Theme.ink)
+                    Text(text)
+                        .font(.system(size: 18))
+                        .foregroundStyle(Theme.inkSoft)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 26)
+            .frame(maxWidth: .infinity, minHeight: 110, maxHeight: 110, alignment: .leading)
             .background(shape.fill(Color.white))
             .overlay(shape.strokeBorder(isHovering ? Theme.coral : Theme.line, lineWidth: isHovering ? 3 : 2))
             .contentShape(shape)
