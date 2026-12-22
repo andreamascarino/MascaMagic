@@ -35,8 +35,7 @@ final class AssistantModel {
         didSet {
             UserDefaults.standard.set(speaksAloud, forKey: Self.speaksKey)
             if !speaksAloud {
-                voice.stop()
-                if mood == .parlo { mood = baseMood }
+                stopTalking()
             }
         }
     }
@@ -58,6 +57,29 @@ final class AssistantModel {
     /// Ascolti finiti subito e a vuoto, di fila: dopo tre si riprova più di rado, dopo dieci si chiude.
     @ObservationIgnored private var quickEmptyEndings = 0
     @ObservationIgnored private var relistenTask: Task<Void, Never>?
+    /// Vero da quando parte la voce a quando finisce o viene interrotta.
+    @ObservationIgnored private var isSpeaking = false
+    @ObservationIgnored private var currentSpeech = ""
+    /// Ciò che MascaMagic ha detto durante l'ascolto in corso: il microfono lo sente dagli altoparlanti.
+    @ObservationIgnored private var echo = ""
+    /// Da questa parola in poi la voce taceva: ciò che si sente è tutto della persona.
+    @ObservationIgnored private var settledWords: Int?
+    /// Tutto ciò che il microfono ha capito nell'ascolto in corso, eco compresa.
+    @ObservationIgnored private var rawHeard = ""
+    /// Le parole della persona nell'ascolto in corso, come mostrate nel campo.
+    @ObservationIgnored private var userWords = ""
+    /// L'aggiornamento prima conteneva già parole nuove, ma troppo poche per esserne sicuri.
+    @ObservationIgnored private var maybeUser = false
+    /// La frase in corso ha fatto tacere MascaMagic.
+    @ObservationIgnored private var interruptedVoice = false
+    /// Sta aspettando la risposta del modello: un ordine nuovo può ancora cambiare tutto.
+    @ObservationIgnored private var isThinking = false
+    /// L'ordine a cui sta lavorando.
+    @ObservationIgnored private var currentOrder = ""
+    /// Detto mentre eseguiva: si fa appena finisce la mossa in corso.
+    @ObservationIgnored private var pending: String?
+    /// L'ordine di prima è stato lasciato a metà per ascoltare quello in attesa.
+    @ObservationIgnored private var cutShort = false
     /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
     /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
     @ObservationIgnored private var askedScreenPermission = false
@@ -92,7 +114,7 @@ final class AssistantModel {
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
         self.attachScreen = defaults.object(forKey: Self.screenKey) as? Bool ?? true
         voice.onFinish = { [weak self] in self?.voiceFinished() }
-        ear.onText = { [weak self] text in self?.question = text }
+        ear.onText = { [weak self] text in self?.heard(text) }
         ear.onEnd = { [weak self] text in self?.listeningEnded(text) }
         ear.onProblem = { [weak self] problem in self?.listeningFailed(problem) }
         greet()
@@ -163,23 +185,34 @@ final class AssistantModel {
 
     /// La voce ha finito di leggere: il cappello torna all'umore della risposta.
     private func voiceFinished() {
+        isSpeaking = false
         if mood == .parlo { mood = baseMood }
         restartIdleTimer()
         autoListen()
+        // Le ultime parole della voce arrivano al riconoscimento con un po' di ritardo; da lì in
+        // poi parla solo la persona, e può anche ripetere le parole di MascaMagic.
+        let speech = currentSpeech
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !self.isSpeaking, self.currentSpeech == speech,
+                  !self.echo.isEmpty, self.settledWords == nil else { return }
+            self.settledWords = EchoFilter.wordCount(self.rawHeard)
+        }
+    }
+
+    /// Fa tacere MascaMagic subito.
+    private func stopTalking() {
+        voice.stop()
+        isSpeaking = false
+        if mood == .parlo { mood = baseMood }
     }
 
     // MARK: Ascolto
 
-    /// Con l'ascolto acceso, riapre il microfono dopo ogni frase, risposta o azione.
-    /// Tace mentre MascaMagic pensa, agisce o parla.
+    /// Con l'ascolto acceso il microfono resta sempre aperto, anche mentre MascaMagic parla,
+    /// ragiona o lavora: la voce della persona ha la precedenza (richiesta di Andrea, 22/12/2026).
     private func autoListen() {
-        guard voiceSession, hasKey, !isBusy, !isActing, !isListening, mood != .parlo,
-              relistenTask == nil else { return }
-        // Se si sta scrivendo a mano, si aspetta: le parole sentite coprirebbero il testo.
-        guard question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            relistenSoon()
-            return
-        }
+        guard voiceSession, hasKey, !isListening, relistenTask == nil else { return }
         startListening()
     }
 
@@ -188,9 +221,40 @@ final class AssistantModel {
         relistenTask = nil
         isListening = true
         listenStartedAt = Date()
-        if !isBusy { mood = .ascolto }
+        echo = isSpeaking ? currentSpeech : ""
+        settledWords = nil
+        rawHeard = ""
+        userWords = ""
+        maybeUser = false
+        interruptedVoice = false
+        if !isBusy, !isSpeaking { mood = .ascolto }
         // Aspetta a lungo la prima parola; se non arriva, ricomincia in silenzio.
         ear.start(firstWordWait: 30, pause: 1.2)
+    }
+
+    /// Parole sentite man mano: si toglie l'eco della voce di MascaMagic e, se la persona gli
+    /// parla sopra, lui tace.
+    private func heard(_ text: String) {
+        rawHeard = text
+        let result = EchoFilter.filter(text, spoken: echo, settled: settledWords)
+        if isSpeaking {
+            let maybe = !result.words.isEmpty
+            guard result.isCertain || (maybe && maybeUser) else {
+                maybeUser = maybe
+                return
+            }
+            stopTalking()
+            interruptedVoice = true
+            settledWords = result.start
+            if !isBusy { mood = .ascolto }
+        }
+        show(heard: result.words)
+    }
+
+    /// Mostra le parole nel campo, senza coprire ciò che la persona sta scrivendo a mano.
+    private func show(heard words: String) {
+        if question.isEmpty || question == userWords { question = words }
+        userWords = words
     }
 
     /// Dopo un ascolto finito a vuoto, si rimette in ascolto dopo un attimo.
@@ -212,16 +276,17 @@ final class AssistantModel {
         relistenTask = nil
         ear.cancel()
         isListening = false
+        pending = nil
+        cutShort = false
+        show(heard: "")
         if mood == .ascolto { mood = baseMood }
     }
 
     /// Chiusura dal tasto, dal riquadro sopra le altre app o uscendo dalla schermata:
     /// si ferma tutto, anche l'ordine a voce ancora in corso.
     func closeVoiceSession() {
-        voice.stop()
-        if mood == .parlo { mood = baseMood }
+        stopTalking()
         guard voiceSession else { return }
-        if isListening { question = "" }
         if isBusy, busyWithVoice {
             task?.cancel()
             stopWaiting()
@@ -239,7 +304,7 @@ final class AssistantModel {
         }
         guard !isBusy else { return }
         markActivity()
-        voice.stop()
+        stopTalking()
         question = ""
         quickEmptyEndings = 0
         voiceSession = true
@@ -249,7 +314,16 @@ final class AssistantModel {
     private func listeningEnded(_ text: String) {
         isListening = false
         if mood == .ascolto { mood = baseMood }
-        if text.isEmpty {
+        let words = EchoFilter.filter(text, spoken: echo, settled: settledWords).words
+        let interrupted = interruptedVoice || isSpeaking
+        show(heard: "")
+        if words.isEmpty {
+            if !text.isEmpty {
+                // Era solo la voce di MascaMagic: il microfono funziona, si riapre subito.
+                quickEmptyEndings = 0
+                autoListen()
+                return
+            }
             // Finito subito senza sentire niente: se capita di fila, il riconoscimento non va.
             if Date().timeIntervalSince(listenStartedAt) < 3 { quickEmptyEndings += 1 } else { quickEmptyEndings = 0 }
             if quickEmptyEndings >= 10 {
@@ -262,10 +336,103 @@ final class AssistantModel {
             return
         }
         quickEmptyEndings = 0
-        question = ""
+        if isSpeaking { stopTalking() }
+        // Qualunque cosa faccia adesso, il microfono si riapre subito per la frase dopo.
+        defer { autoListen() }
+        if isBusy {
+            interject(words)
+        } else if interrupted, QuickCommand.isStop(words, working: false) {
+            // Voleva solo farlo tacere: resta in ascolto.
+            markActivity()
+        } else {
+            obey(words)
+        }
+    }
+
+    /// Frase detta mentre MascaMagic ragiona o lavora: non si perde mai.
+    private func interject(_ text: String) {
+        if QuickCommand.isStop(text) {
+            pending = nil
+            cutShort = false
+            task?.cancel()
+            stopWaiting()
+            show(.contento)
+            say = "Va bene, mi fermo. Dimmi pure."
+            return
+        }
+        if QuickCommand.isGoodbye(text, waiting: true) {
+            task?.cancel()
+            stopWaiting()
+            sayGoodbye("Prego!")
+            return
+        }
+        // «Ok», «grazie»: non cambiano il lavoro in corso.
+        if QuickCommand.isStepDone(text) || QuickCommand.isThanks(text) { return }
+        // Un lavoro già fermato («aspetta») non va ripreso: conta solo l'ordine nuovo.
+        if isThinking, let current = task, !current.isCancelled {
+            // Non ha ancora agito: si ricomincia tenendo conto di tutte e due le frasi.
+            let before = currentOrder
+            restart(
+                "Stavi lavorando a questo ordine: «\(before)». Prima che finissi ho aggiunto: «\(text)». Se l'aggiunta corregge, sostituisce o annulla l'ordine, fai solo quello che dice l'aggiunta. Se è una cosa in più, fai la parte dell'ordine non ancora eseguita e poi l'aggiunta.",
+                order: before + ". Poi: " + text,
+                said: text
+            )
+        } else {
+            pending = pending.map { $0 + ". " + text } ?? text
+            guard let old = task, old.isCancelled else { return }
+            // Il lavoro fermato non passerà da solo a questa frase: ci si pensa qui.
+            task = Task { [weak self] in
+                await old.value
+                self?.takePending()
+            }
+        }
+    }
+
+    /// Butta via la richiesta in corso e ne fa partire un'altra, quando la prima è finita davvero.
+    private func restart(_ prompt: String, order: String, said: String) {
+        let old = task
+        old?.cancel()
+        lastQuestion = said
+        isThinking = false
+        let screen = attachScreen && ScreenGrabber.hasPermission()
+        task = Task { [weak self] in
+            // La cronologia si modifica solo in coda: prima si lascia finire la richiesta vecchia.
+            await old?.value
+            guard let self, !Task.isCancelled else { return }
+            self.isBusy = true
+            self.busyWithVoice = true
+            self.currentOrder = order
+            self.startWaiting(withScreen: false)
+            await self.run(prompt, withScreen: screen, spoken: true)
+            self.takePending()
+        }
+    }
+
+    /// Finito un lavoro, passa a ciò che è stato detto nel frattempo.
+    private func takePending() {
+        guard !Task.isCancelled, !isBusy, let text = pending else { return }
+        pending = nil
+        let wasCut = cutShort
+        cutShort = false
+        guard wasCut else {
+            obey(text)
+            return
+        }
+        lastQuestion = text
+        let before = currentOrder
+        submit(
+            "L'ordine «\(before)» è rimasto a metà perché ho detto: «\(text)». Se questo lo corregge, lo sostituisce o lo annulla, fai solo questo; altrimenti finisci prima quello che manca e poi fai questo.",
+            withScreen: attachScreen && ScreenGrabber.hasPermission(),
+            spoken: true,
+            order: before + ". Poi: " + text
+        )
+    }
+
+    /// Esegue una frase detta a voce quando MascaMagic è libero.
+    private func obey(_ text: String) {
         // Con un passo in corso «ok fatto» fa proseguire; chiude solo un congedo esplicito.
         let waiting = !steps.isEmpty
-        if waiting, !isBusy, QuickCommand.isStepDone(text) {
+        if waiting, QuickCommand.isStepDone(text) {
             nextStep()
             return
         }
@@ -273,13 +440,11 @@ final class AssistantModel {
             sayGoodbye("Prego!")
             return
         }
-        if waiting, !isBusy, QuickCommand.isThanks(text) {
+        if waiting, QuickCommand.isThanks(text) {
             say = "Prego! Dimmi «fatto» quando hai finito il passo."
             speakIfNeeded(say)
-            if mood != .parlo { autoListen() }
             return
         }
-        guard !isBusy else { return }
         lastQuestion = text
         markActivity()
         // Gli ordini semplici partono subito, senza aspettare il modello.
@@ -304,6 +469,7 @@ final class AssistantModel {
     private func runQuick(_ text: String, _ reply: AssistantReply) {
         isBusy = true
         busyWithVoice = true
+        currentOrder = text
         companion?.rearm()
         task = Task { [weak self] in
             guard let self else { return }
@@ -311,7 +477,8 @@ final class AssistantModel {
             if !Task.isCancelled { await self.makeEngine()?.record(spoken: text, reply: reply) }
             self.isBusy = false
             self.restartIdleTimer()
-            if self.mood != .parlo { self.autoListen() }
+            self.autoListen()
+            self.takePending()
         }
     }
 
@@ -445,7 +612,7 @@ final class AssistantModel {
             stepIndex = 0
             speakIfNeeded(say)
         }
-        if mood != .parlo { autoListen() }
+        autoListen()
     }
 
     /// Chiede al cappello di spiegare di nuovo il passo corrente.
@@ -459,7 +626,7 @@ final class AssistantModel {
         task?.cancel()
         task = nil
         stopWaiting()
-        voice.stop()
+        stopTalking()
         let wasListening = voiceSession
         endVoiceSession()
         quickEmptyEndings = 0
@@ -482,25 +649,29 @@ final class AssistantModel {
         }
     }
 
-    private func submit(_ text: String, withScreen: Bool, spoken: Bool = false) {
+    private func submit(_ text: String, withScreen: Bool, spoken: Bool = false, order: String? = nil) {
         guard !isBusy else { return }
         isBusy = true
+        currentOrder = order ?? text
         busyWithVoice = spoken
         voice.warmUp()
         companion?.rearm()
         startWaiting(withScreen: withScreen)
         task = Task { [weak self] in
             await self?.run(text, withScreen: withScreen, spoken: spoken)
+            self?.takePending()
         }
     }
 
     private func run(_ text: String, withScreen: Bool, spoken: Bool) async {
+        isThinking = true
         defer {
             isBusy = false
+            // Se è stata sostituita, è quella nuova a dire se si sta pensando.
+            isThinking = false
             stopWaiting()
             restartIdleTimer()
-            // Se la risposta non viene letta ad alta voce, l'ascolto riparte subito.
-            if mood != .parlo { autoListen() }
+            autoListen()
         }
         guard let engine = makeEngine() else {
             showActivation(nil)
@@ -512,14 +683,23 @@ final class AssistantModel {
         if Task.isCancelled { return }
         do {
             var reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
+            // Se la persona sta parlando, prima si sente cosa dice: può cambiare tutto.
+            await waitForUser()
             if Task.isCancelled { return }
+            isThinking = false
             stopWaiting()
             if spoken {
                 // Lavori in più mosse: dopo ogni giro il modello rivede lo schermo e prosegue.
                 var rounds = 0
                 var triedBlind = false
                 while await handleSpoken(reply), rounds < Self.maxRounds, voiceSession, !Task.isCancelled {
+                    // Detto mentre eseguiva: ha la precedenza sul resto del lavoro.
+                    if pending != nil {
+                        cutShort = true
+                        return
+                    }
                     rounds += 1
+                    isThinking = true
                     if !reply.steps.isEmpty { try? await Task.sleep(for: .milliseconds(900)) }
                     let after = withScreen ? await captureScreen() : nil
                     if Task.isCancelled { return }
@@ -546,7 +726,9 @@ final class AssistantModel {
                         screenshotJPEG: after,
                         spoken: true
                     )
+                    await waitForUser()
                     if Task.isCancelled { return }
+                    isThinking = false
                 }
                 return
             }
@@ -560,6 +742,13 @@ final class AssistantModel {
         } catch {
             if Task.isCancelled { return }
             handle(error)
+        }
+    }
+
+    /// Aspetta che la persona finisca la frase che sta dicendo, per non agire o parlarle sopra.
+    private func waitForUser() async {
+        for _ in 0..<80 where isListening && !userWords.isEmpty && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
@@ -590,6 +779,8 @@ final class AssistantModel {
             isActing = true
             let done = await performAll(actions)
             isActing = false
+            // Fermato a metà da un «aspetta»: non si prosegue e non si dice altro.
+            if Task.isCancelled { return false }
             return done && reply.continues
         } else {
             // Una spiegazione a passi: si mostra come sempre.
@@ -757,7 +948,7 @@ final class AssistantModel {
             stepIndex = 0
             show(.contento)
             markActivity()
-            voice.stop()
+            stopTalking()
             onOpenFeature?(feature)
             return
         default:
@@ -913,6 +1104,15 @@ final class AssistantModel {
     }
 
     private func speakIfNeeded(_ text: String) {
-        if speaksAloud, voice.speak(text) { mood = .parlo }
+        // Mai parlare sopra la persona: la frase resta scritta.
+        guard speaksAloud, !(isListening && !userWords.isEmpty), voice.speak(text) else { return }
+        isSpeaking = true
+        currentSpeech = text
+        mood = .parlo
+        if isListening {
+            echo += " " + text
+            settledWords = nil
+            maybeUser = false
+        }
     }
 }

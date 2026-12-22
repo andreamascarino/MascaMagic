@@ -55,6 +55,15 @@ public enum QuickCommand {
         return passoFatto.contains(parole.joined(separator: " "))
     }
 
+    /// «Aspetta», «fermati», «no»: detto mentre MascaMagic parla o lavora, lo ferma senza
+    /// chiudere l'ascolto. Con altre parole dietro («no, apri Safari») è un ordine nuovo.
+    /// - Parameter working: sta eseguendo o ragionando. Se invece stava solo parlando, «no» e
+    ///   «annulla» possono essere una risposta alla sua domanda e non valgono come «taci».
+    public static func isStop(_ text: String, working: Bool = true) -> Bool {
+        let detto = frase(text).0
+        return taci.contains(detto) || (working && lasciaStare.contains(detto))
+    }
+
     /// Il modello propone di chiudere (`fine`): gli si crede solo se la persona ha davvero salutato.
     public static func allowsClosing(_ text: String) -> Bool {
         guard !isStepDone(text) else { return false }
@@ -84,6 +93,16 @@ public enum QuickCommand {
         "chiudi", "chiudi grazie", "grazie chiudi", "chiuditi", "puoi chiudere", "grazie puoi chiudere",
         "basta", "basta così", "basta grazie", "basta così grazie",
         "smetti", "smetti di ascoltare", "non ascoltare più",
+    ]
+
+    private static let taci: Set<String> = [
+        "aspetta", "aspetta un attimo", "aspetta aspetta", "un attimo", "fermati", "fermo", "ferma", "ferma tutto",
+        "stop", "basta", "zitto", "stai zitto", "taci", "silenzio",
+    ]
+
+    private static let lasciaStare: Set<String> = [
+        "no", "no no", "no aspetta", "no fermati", "no basta", "lascia stare", "no lascia stare",
+        "lascia perdere", "annulla", "non importa",
     ]
 
     private static let ringraziamenti: Set<String> = ["grazie", "grazie mille"]
