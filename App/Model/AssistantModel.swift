@@ -17,10 +17,12 @@ final class AssistantModel {
     var steps: [AssistantStep] = []
     var stepIndex = 0
     private(set) var isBusy = false
+    /// Il lavoro in corso è un ordine dato a voce: chiudendo l'ascolto si ferma.
+    @ObservationIgnored private var busyWithVoice = false
     /// Vero mentre MascaMagic ascolta la domanda dal microfono.
     private(set) var isListening = false
-    /// Vero da quando la persona gli ha parlato a voce finché non saluta o chiude: in questo
-    /// tempo MascaMagic resta in ascolto anche sopra le altre app ed esegue da solo.
+    /// Ascolto acceso: parte solo dal tasto «Parla» e resta aperto, anche sopra le altre app,
+    /// finché non si ripreme il tasto, si chiude o si saluta («grazie MascaMagic»).
     private(set) var voiceSession = false
     /// Vero mentre esegue da solo le azioni chieste a voce.
     private(set) var isActing = false
@@ -43,21 +45,6 @@ final class AssistantModel {
         didSet { UserDefaults.standard.set(attachScreen, forKey: Self.screenKey) }
     }
 
-    /// Se vero, MascaMagic ascolta da solo: quando si apre la schermata e dopo ogni risposta
-    /// senza passi. Acceso in partenza (scelta di Andrea) e ricordato.
-    var listensByItself: Bool {
-        didSet {
-            UserDefaults.standard.set(listensByItself, forKey: Self.listensKey)
-            if listensByItself {
-                autoListen()
-            } else if isListening {
-                ear.cancel()
-                isListening = false
-                if mood == .ascolto { mood = baseMood }
-            }
-        }
-    }
-
     var canAsk: Bool { !isBusy && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var currentStep: AssistantStep? { steps.indices.contains(stepIndex) ? steps[stepIndex] : nil }
 
@@ -65,18 +52,10 @@ final class AssistantModel {
 
     private static let speaksKey = "assistenteLeggeAdAltaVoce"
     private static let screenKey = "assistenteGuardaLoSchermo"
-    private static let listensKey = "assistenteAscoltaDaSolo"
-    /// Vero mentre la schermata dell'assistente è quella in vista.
-    @ObservationIgnored private var isOnScreen = false
-    /// L'ascolto in corso è partito da solo: se non sente niente finisce in silenzio.
-    @ObservationIgnored private var listeningIsAutomatic = false
-    /// Un problema del microfono si spiega una volta sola quando l'ascolto parte da solo.
-    @ObservationIgnored private var reportedEarProblem = false
     @ObservationIgnored private var listenStartedAt = Date.distantPast
-    /// Ascolti finiti subito e a vuoto, di fila: dopo tre si smette di riprovare da soli.
+    /// Ascolti finiti subito e a vuoto, di fila: dopo tre si riprova più di rado, dopo dieci si chiude.
     @ObservationIgnored private var quickEmptyEndings = 0
     @ObservationIgnored private var relistenTask: Task<Void, Never>?
-    @ObservationIgnored private var appObservers: [NSObjectProtocol] = []
     /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
     /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
     @ObservationIgnored private var askedScreenPermission = false
@@ -108,7 +87,6 @@ final class AssistantModel {
         let defaults = UserDefaults.standard
         self.speaksAloud = defaults.object(forKey: Self.speaksKey) as? Bool ?? true
         self.attachScreen = defaults.object(forKey: Self.screenKey) as? Bool ?? true
-        self.listensByItself = defaults.object(forKey: Self.listensKey) as? Bool ?? true
         voice.onFinish = { [weak self] in self?.voiceFinished() }
         ear.onText = { [weak self] text in self?.question = text }
         ear.onEnd = { [weak self] text in self?.listeningEnded(text) }
@@ -116,25 +94,6 @@ final class AssistantModel {
         greet()
         restartIdleTimer()
         companion = CompanionPanel(model: self)
-        let center = NotificationCenter.default
-        appObservers.append(center.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.appWentBehind() }
-        })
-        appObservers.append(center.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.autoListen() }
-        })
-    }
-
-    /// L'app passa dietro: fuori da una sessione a voce il microfono si spegne.
-    private func appWentBehind() {
-        guard !voiceSession, isListening else { return }
-        ear.cancel()
-        isListening = false
-        if mood == .ascolto { mood = baseMood }
     }
 
     // MARK: Umore
@@ -207,46 +166,37 @@ final class AssistantModel {
 
     // MARK: Ascolto
 
-    /// La schermata dell'assistente è comparsa: se il microfono è acceso, si mette in ascolto.
-    func screenAppeared() {
-        isOnScreen = true
-        autoListen()
-    }
-
-    func screenDisappeared() {
-        isOnScreen = false
-        guard isListening, !voiceSession else { return }
-        ear.cancel()
-        isListening = false
-        if mood == .ascolto { mood = baseMood }
-    }
-
-    /// Ascolto che parte da solo e resta sempre aperto: con la schermata in vista, oppure
-    /// ovunque durante una sessione a voce. Tace mentre MascaMagic pensa, agisce o parla.
+    /// Con l'ascolto acceso, riapre il microfono dopo ogni frase, risposta o azione.
+    /// Tace mentre MascaMagic pensa, agisce o parla.
     private func autoListen() {
-        guard listensByItself, hasKey, quickEmptyEndings < 3,
-              voiceSession || (isOnScreen && NSApp.isActive),
-              !isBusy, !isActing, !isListening, mood != .parlo,
-              question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        startListening(automatic: true)
+        guard voiceSession, hasKey, !isBusy, !isActing, !isListening, mood != .parlo,
+              relistenTask == nil else { return }
+        // Se si sta scrivendo a mano, si aspetta: le parole sentite coprirebbero il testo.
+        guard question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            relistenSoon()
+            return
+        }
+        startListening()
     }
 
-    private func startListening(automatic: Bool) {
+    private func startListening() {
         relistenTask?.cancel()
-        listeningIsAutomatic = automatic
+        relistenTask = nil
         isListening = true
         listenStartedAt = Date()
         if !isBusy { mood = .ascolto }
-        // Da solo aspetta a lungo la prima parola; se non arriva, ricomincia in silenzio.
-        ear.start(firstWordWait: automatic ? 30 : 7, pause: voiceSession ? 1.2 : 1.8)
+        // Aspetta a lungo la prima parola; se non arriva, ricomincia in silenzio.
+        ear.start(firstWordWait: 30, pause: 1.2)
     }
 
     /// Dopo un ascolto finito a vuoto, si rimette in ascolto dopo un attimo.
     private func relistenSoon() {
         relistenTask?.cancel()
         relistenTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
+            let pause: Duration = (self?.quickEmptyEndings ?? 0) < 3 ? .milliseconds(400) : .seconds(2)
+            try? await Task.sleep(for: pause)
             guard !Task.isCancelled else { return }
+            self?.relistenTask = nil
             self?.autoListen()
         }
     }
@@ -255,30 +205,32 @@ final class AssistantModel {
     private func endVoiceSession() {
         voiceSession = false
         relistenTask?.cancel()
+        relistenTask = nil
         ear.cancel()
         isListening = false
         if mood == .ascolto { mood = baseMood }
     }
 
-    /// Chiusura dal riquadro sopra le altre app.
+    /// Chiusura dal tasto, dal riquadro sopra le altre app o uscendo dalla schermata:
+    /// si ferma tutto, anche l'ordine a voce ancora in corso.
     func closeVoiceSession() {
         voice.stop()
+        if mood == .parlo { mood = baseMood }
+        guard voiceSession else { return }
+        if isListening { question = "" }
+        if isBusy, busyWithVoice {
+            task?.cancel()
+            stopWaiting()
+        }
         endVoiceSession()
+        mood = baseMood
+        restartIdleTimer()
     }
 
-    /// Parole con cui la persona chiude la sessione senza passare dal modello.
-    private static func isGoodbye(_ text: String) -> Bool {
-        let plain = text.lowercased()
-            .components(separatedBy: CharacterSet.letters.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        return ["ok grazie", "okay grazie", "grazie", "basta", "basta così", "ok basta", "va bene grazie", "grazie mille"].contains(plain)
-    }
-
-    /// Tasto «Parla»: comincia ad ascoltare; premuto di nuovo, manda quello che ha capito.
+    /// Tasto «Parla»: accende l'ascolto, che resta aperto; premuto di nuovo, lo spegne.
     func toggleListening() {
-        if isListening {
-            ear.stop()
+        if voiceSession {
+            closeVoiceSession()
             return
         }
         guard !isBusy else { return }
@@ -286,32 +238,32 @@ final class AssistantModel {
         voice.stop()
         question = ""
         quickEmptyEndings = 0
-        startListening(automatic: false)
+        voiceSession = true
+        startListening()
     }
 
     private func listeningEnded(_ text: String) {
         isListening = false
         if mood == .ascolto { mood = baseMood }
         if text.isEmpty {
-            if listeningIsAutomatic {
-                // Finito subito senza sentire niente: se capita di fila, il riconoscimento non va.
-                if Date().timeIntervalSince(listenStartedAt) < 3 { quickEmptyEndings += 1 } else { quickEmptyEndings = 0 }
-                relistenSoon()
+            // Finito subito senza sentire niente: se capita di fila, il riconoscimento non va.
+            if Date().timeIntervalSince(listenStartedAt) < 3 { quickEmptyEndings += 1 } else { quickEmptyEndings = 0 }
+            if quickEmptyEndings >= 10 {
+                endVoiceSession()
+                show(.dubbio)
+                say = "Non riesco più a sentirti, quindi ho smesso di ascoltare. Premi «Parla» per riprovare."
                 return
             }
-            question = ""
-            show(.dubbio)
-            say = "Non ho sentito niente. Premi «Parla» e riprova, oppure scrivi la domanda."
+            relistenSoon()
             return
         }
         quickEmptyEndings = 0
         question = ""
-        if voiceSession, Self.isGoodbye(text) {
+        if QuickCommand.isGoodbye(text) {
             sayGoodbye("Prego!")
             return
         }
         guard !isBusy else { return }
-        voiceSession = true
         lastQuestion = text
         markActivity()
         // Gli ordini semplici partono subito, senza aspettare il modello.
@@ -335,11 +287,12 @@ final class AssistantModel {
     /// Ordine capito dall'app stessa: si esegue subito e lo si annota nella conversazione.
     private func runQuick(_ text: String, _ reply: AssistantReply) {
         isBusy = true
+        busyWithVoice = true
         companion?.rearm()
         task = Task { [weak self] in
             guard let self else { return }
             _ = await self.handleSpoken(reply)
-            await self.makeEngine()?.record(spoken: text, reply: reply)
+            if !Task.isCancelled { await self.makeEngine()?.record(spoken: text, reply: reply) }
             self.isBusy = false
             self.restartIdleTimer()
             if self.mood != .parlo { self.autoListen() }
@@ -357,13 +310,8 @@ final class AssistantModel {
     }
 
     private func listeningFailed(_ problem: HatEar.Problem) {
-        isListening = false
+        endVoiceSession()
         mood = baseMood
-        if listeningIsAutomatic {
-            // Partito da solo: lo si spiega una volta, poi si resta zitti finché non si preme «Parla».
-            if reportedEarProblem || !steps.isEmpty { return }
-            reportedEarProblem = true
-        }
         question = ""
         show(.scusa)
         steps = []
@@ -458,6 +406,7 @@ final class AssistantModel {
         task = nil
         stopWaiting()
         voice.stop()
+        let wasListening = voiceSession
         endVoiceSession()
         quickEmptyEndings = 0
         let current = engine
@@ -471,11 +420,18 @@ final class AssistantModel {
         lastQuestion = nil
         steps = []
         stepIndex = 0
+        // Una nuova domanda non spegne l'ascolto: lo fa solo chi l'ha acceso.
+        if wasListening {
+            markActivity()
+            voiceSession = true
+            startListening()
+        }
     }
 
     private func submit(_ text: String, withScreen: Bool, spoken: Bool = false) {
         guard !isBusy else { return }
         isBusy = true
+        busyWithVoice = spoken
         voice.warmUp()
         companion?.rearm()
         startWaiting(withScreen: withScreen)
@@ -585,6 +541,8 @@ final class AssistantModel {
     @discardableResult
     private func performAll(_ actions: [AssistantAction]) async -> Bool {
         for action in actions {
+            // Ascolto chiuso a metà lavoro: non si fa altro.
+            if Task.isCancelled { return false }
             if action.controlsOtherApps {
                 guard HatHands.hasAccess() else {
                     explainHandsPermission()

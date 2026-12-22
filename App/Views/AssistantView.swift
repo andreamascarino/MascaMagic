@@ -8,7 +8,11 @@ struct AssistantView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        AssistantScreen(assistant: model.assistant) { model.screen = .home }
+        AssistantScreen(assistant: model.assistant) {
+            // Uscendo dalla schermata il microfono si spegne sempre.
+            model.assistant.closeVoiceSession()
+            model.screen = .home
+        }
     }
 }
 
@@ -40,8 +44,6 @@ private struct AssistantScreen: View {
         .padding(.vertical, 32)
         .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
-        .onAppear { assistant.screenAppeared() }
-        .onDisappear { assistant.screenDisappeared() }
     }
 
     // MARK: Conversazione
@@ -77,16 +79,12 @@ private struct AssistantScreen: View {
             }
             .buttonStyle(BigButtonStyle(height: 52, fontSize: 17))
             .help("MascaMagic legge le risposte ad alta voce.")
-            // Schermo e microfono sono accesi in partenza e stanno in piccolo: di solito non si toccano.
+            // Lo schermo è acceso in partenza e sta in piccolo: di solito non si tocca.
             HStack(spacing: 8) {
                 SmallToggle(title: "Schermo", systemImage: "display", isOn: assistant.attachScreen) {
                     assistant.attachScreen.toggle()
                 }
                 .help("Quando è acceso, a ogni domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
-                SmallToggle(title: "Microfono", systemImage: "mic", isOn: assistant.listensByItself) {
-                    assistant.listensByItself.toggle()
-                }
-                .help("Quando è acceso, MascaMagic si mette in ascolto da solo: basta fare la domanda a voce.")
             }
             .disabled(assistant.isBusy)
         }
@@ -203,17 +201,18 @@ private struct AssistantScreen: View {
     private var inputRow: some View {
         HStack(spacing: 14) {
             Button { assistant.toggleListening() } label: {
-                BigLabel(assistant.isListening ? "Ti ascolto…" : "Parla", systemImage: assistant.isListening ? "waveform" : "mic.fill")
+                BigLabel(assistant.voiceSession ? "Ti ascolto…" : "Parla", systemImage: assistant.voiceSession ? "waveform" : "mic.fill")
             }
             .buttonStyle(BigButtonStyle(height: 56, fontSize: 20, minWidth: 170))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Theme.coral, lineWidth: 3)
-                    .opacity(assistant.isListening ? 1 : 0)
+                    .opacity(assistant.voiceSession ? 1 : 0)
             )
-            .disabled(assistant.isBusy)
-            .help("Premi e fai la domanda a voce: quando smetti di parlare la domanda parte da sola.")
-            TextField(assistant.isListening ? "Parla pure, ti ascolto…" : "Scrivi qui la domanda, oppure premi Parla", text: $assistant.question)
+            // Con l'ascolto acceso è sempre premibile: è il modo di spegnerlo.
+            .disabled(assistant.isBusy && !assistant.voiceSession)
+            .help(assistant.voiceSession ? "Premi per smettere di ascoltare. Puoi anche dire «grazie MascaMagic»." : "Premi e parla: ti ascolto finché non premi di nuovo.")
+            TextField(assistant.voiceSession ? "Parla pure. Per smettere premi di nuovo il tasto" : "Scrivi qui la domanda, oppure premi Parla", text: $assistant.question)
                 .textFieldStyle(.plain)
                 .font(.system(size: 20))
                 .padding(.horizontal, 18)

@@ -56,4 +56,13 @@ struct QuickCommandTests {
         #expect(azioni("seleziona tutto") == [.pressKey(.selezionatutto)])
         #expect(azioni("fai una scansione") == [.openFeature(.scansione)])
     }
+
+    @Test func riconosceQuandoSiVuoleChiudere() {
+        for t in ["Ok chiudi", "ok, grazie!", "Grazie MascaMagic", "grazie masca magic", "Grazie mascara magica", "chiudi MascaMagic", "va bene grazie", "Basta così"] {
+            #expect(QuickCommand.isGoodbye(t), "\(t)")
+        }
+        for t in ["chiudi la finestra", "ok", "MascaMagic", "scrivi grazie", "grazie a Mario per il regalo", "va bene", ""] {
+            #expect(!QuickCommand.isGoodbye(t), "\(t)")
+        }
+    }
 }
