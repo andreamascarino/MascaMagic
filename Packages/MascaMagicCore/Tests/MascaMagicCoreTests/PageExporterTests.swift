@@ -80,6 +80,15 @@ struct PageExporterTests {
         #expect(!correction.cropsEdges)
     }
 
+    @Test("ritaglio dell'utente: resta solo il riquadro, poi si gira")
+    func userCrop() throws {
+        let raw = try RawImage(width: 400, height: 200, layout: .gray8, pixels: Data(repeating: 255, count: 80_000))
+        let crop = PageCrop(left: 0.25, top: 0, right: 0.75, bottom: 0.25)
+        let page = ScannedPage(index: 0, image: .raw(raw), resolution: 100, quarterTurns: 1, crop: crop)
+        let image = try PageExporter.finishedImage(from: page, mode: .color)
+        #expect(image.width == 50 && image.height == 200)
+    }
+
     @Test("PDF cercabile: il testo riconosciuto si ritrova, accenti compresi")
     func searchablePDF() throws {
         let dir = try tempDir()

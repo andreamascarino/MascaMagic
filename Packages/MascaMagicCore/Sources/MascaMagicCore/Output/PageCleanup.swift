@@ -13,6 +13,10 @@ public struct PageCorrection: Sendable, Hashable {
     public var white: Int
     /// Inclinazione del contenuto in gradi, positiva in senso orario; 0 se il foglio è dritto o non si capisce.
     public var skew: Double
+    /// Spostamento della pagina raddrizzata, in frazioni di larghezza e altezza (verso destra e verso il basso):
+    /// serve quando, girando un foglio molto storto, un pezzo di contenuto uscirebbe dal bordo.
+    public var shiftX: Double = 0
+    public var shiftY: Double = 0
     /// Vero se qualcosa di stampato tocca il bordo alto: probabilmente ne manca un pezzo.
     public var cutAtTop: Bool
 
@@ -85,7 +89,7 @@ public enum PageCleanup {
             for x in left..<(width - right) { histogram[Int(gray[y * stride + x])] += 1 }
         }
         let (black, white) = levels(histogram)
-        return PageCorrection(
+        var correction = PageCorrection(
             left: Double(left) / Double(width),
             right: Double(right) / Double(width),
             top: Double(top) / Double(height),
@@ -96,6 +100,40 @@ public enum PageCleanup {
             skew: white == 255 ? 0 : skew(gray: gray, width: width, height: height, stride: stride),
             cutAtTop: top == 0 && touchesTop(gray: gray, width: width, stride: stride, white: white)
         )
+        if correction.skew != 0 {
+            (correction.shiftX, correction.shiftY) = shift(
+                gray: gray, columns: left..<(width - right), rows: top..<(height - bottom), stride: stride,
+                skew: correction.skew, inkBelow: white - 90
+            )
+        }
+        return correction
+    }
+
+    /// Minimo spostamento che riporta nel foglio tutto l'inchiostro dopo il raddrizzamento.
+    private static func shift(
+        gray: [UInt8], columns: Range<Int>, rows: Range<Int>, stride: Int, skew: Double, inkBelow limit: Int
+    ) -> (x: Double, y: Double) {
+        let width = Double(columns.count), height = Double(rows.count)
+        let cosine = cos(skew * .pi / 180), sine = sin(skew * .pi / 180)
+        let reach = Int((width + height) / 2) + 2
+        var xs = [Int](repeating: 0, count: reach * 2 + 1), ys = xs
+        for y in rows {
+            for x in columns where Int(gray[y * stride + x]) < limit {
+                let dx = Double(x - columns.lowerBound) - width / 2, dy = Double(y - rows.lowerBound) - height / 2
+                xs[Int((dx * cosine + dy * sine).rounded()) + reach] += 1
+                ys[Int((dy * cosine - dx * sine).rounded()) + reach] += 1
+            }
+        }
+        func needed(_ counts: [Int], side: Double) -> Double {
+            // Meno di tre punti sulla stessa riga: polvere.
+            guard let first = counts.firstIndex(where: { $0 >= 3 }), let last = counts.lastIndex(where: { $0 >= 3 }) else { return 0 }
+            let low = Double(first - reach), high = Double(last - reach), limit = side / 2 - side * 0.015
+            if high - low > limit * 2 { return -(low + high) / 2 / side }
+            if low < -limit { return (-limit - low) / side }
+            if high > limit { return (limit - high) / side }
+            return 0
+        }
+        return (needed(xs, side: width), needed(ys, side: height))
     }
 
     /// Inchiostro sulla prima riga: più di qualche granello di polvere, meno di un'immagine a tutta pagina.
@@ -108,7 +146,7 @@ public enum PageCleanup {
         }
     }
 
-    static let maxSkew = 5.0
+    static let maxSkew = 15.0
 
     /// Inclinazione in gradi, dalle righe di testo e dai bordi stampati: all'angolo giusto i contorni
     /// orizzontali cadono tutti sulle stesse righe. Se la pagina non ne ha abbastanza si guardano
@@ -135,7 +173,7 @@ public enum PageCleanup {
 
     private static func alignment(of edges: [(along: Double, across: Double)], length: Int, size: Int) -> Double? {
         guard edges.count >= 200 else { return nil }
-        let margin = Int(Double(length) * 0.11) + 2
+        let margin = Int(Double(length) * 0.28) + 2
         func score(_ degrees: Double) -> Double {
             let slope = tan(degrees * .pi / 180)
             var rows = [Int](repeating: 0, count: size + margin * 2)
@@ -154,7 +192,7 @@ public enum PageCleanup {
         guard let best = fine.max(by: { $0.score < $1.score }) else { return nil }
         // Contorni senza una direzione (fotografie, disegni, rumore): il punteggio cambia poco con l'angolo.
         let typical = coarse.map(\.score).sorted()[coarse.count / 2]
-        guard best.score >= typical * 1.5, abs(best.angle) < maxSkew else { return nil }
+        guard best.score >= typical * (abs(best.angle) > 5 ? 2.5 : 1.5), abs(best.angle) < maxSkew else { return nil }
         return abs(best.angle) < 0.15 ? 0 : best.angle
     }
 
@@ -200,8 +238,10 @@ extension PageCleanup {
 
     /// Pagina ripulita, raddrizzata e riportata su un A4 intero; se qualcosa non riesce torna l'immagine di partenza.
     /// `cutAtTop` dice se in alto sembra mancare un pezzo di stampa: quello non si può ricostruire.
-    public static func cleaned(_ image: CGImage, resolution: Double, fromFeeder: Bool) -> (image: CGImage, cutAtTop: Bool) {
-        let correction = analyze(image)
+    /// `correction` si calcola sempre sulla pagina a piena risoluzione, così anteprima e file coincidono.
+    static func cleaned(
+        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool
+    ) -> (image: CGImage, cutAtTop: Bool) {
         var result = image
         if correction.cropsEdges {
             let width = Double(image.width), height = Double(image.height)
@@ -214,12 +254,15 @@ extension PageCleanup {
             result = image.cropping(to: rect) ?? image
         }
         if correction.changesLevels { result = applyLevels(correction.levelTable, to: result) ?? result }
-        result = placed(result, skew: correction.skew, resolution: resolution, fromFeeder: fromFeeder) ?? result
+        result = placed(result, correction: correction, resolution: resolution, fromFeeder: fromFeeder) ?? result
         return (result, correction.cutAtTop)
     }
 
     /// Mette la pagina sul foglio bianco finale girandola di `skew` gradi al contrario.
-    private static func placed(_ image: CGImage, skew: Double, resolution: Double, fromFeeder: Bool) -> CGImage? {
+    private static func placed(
+        _ image: CGImage, correction: PageCorrection, resolution: Double, fromFeeder: Bool
+    ) -> CGImage? {
+        let skew = correction.skew
         let sheet = canvas(width: image.width, height: image.height, resolution: resolution, fromFeeder: fromFeeder)
         guard skew != 0 || sheet.width != image.width || sheet.height != image.height else { return image }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -233,7 +276,9 @@ extension PageCleanup {
         let left = CGFloat((sheet.width - image.width) / 2)
         let bottom = CGFloat(sheet.height - image.height - sheet.top)
         context.interpolationQuality = skew == 0 ? .none : .high
-        context.translateBy(x: left + width / 2, y: bottom + height / 2)
+        context.translateBy(
+            x: left + width * (0.5 + CGFloat(correction.shiftX)), y: bottom + height * (0.5 - CGFloat(correction.shiftY))
+        )
         // In Core Graphics un angolo positivo gira in senso antiorario: raddrizza ciò che pende in senso orario.
         context.rotate(by: skew * .pi / 180)
         context.draw(image, in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
@@ -293,6 +338,15 @@ extension PageCleanup {
             for offset in 0..<count { pixels[offset] = table[Int(pixels[offset])] }
         }
         return context.makeImage()
+    }
+
+    /// Ritaglia il riquadro scelto dall'utente.
+    static func cropped(_ image: CGImage, to crop: PageCrop) -> CGImage? {
+        let width = Double(image.width), height = Double(image.height)
+        return image.cropping(to: CGRect(
+            x: (crop.left * width).rounded(), y: (crop.top * height).rounded(),
+            width: max((crop.width * width).rounded(), 1), height: max((crop.height * height).rounded(), 1)
+        ))
     }
 
     /// Ruota in senso orario di `quarterTurns` quarti di giro.

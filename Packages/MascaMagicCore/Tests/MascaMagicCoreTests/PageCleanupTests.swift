@@ -64,12 +64,30 @@ struct PageCleanupTests {
         return gray
     }
 
-    @Test("foglio storto: inclinazione misurata col segno giusto, dritto e di traverso compresi", arguments: [-3.2, -1.0, 0, 1.1, 4.0])
+    @Test("foglio storto: inclinazione misurata col segno giusto, dritto e di traverso compresi", arguments: [-13.0, -5.7, -3.2, -1.0, 0, 1.1, 4.0, 9.5])
     func inclinazione(gradi: Double) {
         for sideways in [false, true] {
             let found = PageCleanup.analyze(gray: text(tilted: gradi, sideways: sideways), width: 500, height: 700).skew
             #expect(abs(found - gradi) <= 0.25, "di traverso: \(sideways), trovato \(found)")
         }
+    }
+
+    @Test("foglio molto storto: spostato quanto basta perché niente esca dal bordo")
+    func spostamento() {
+        #expect(PageCleanup.analyze(gray: text(tilted: 1.1), width: 500, height: 700).shiftX == 0)
+        // Blocco di testo vicino all'angolo in alto a destra: raddrizzando finirebbe oltre il bordo alto.
+        let slope = tan(8 * Double.pi / 180)
+        var gray = [UInt8](repeating: 240, count: 500 * 700)
+        for y in 0..<700 {
+            for x in 180..<495 {
+                let v = Double(y) - Double(x) * slope
+                if v > -60, v < 200, (v + 60).truncatingRemainder(dividingBy: 20) > 11 { gray[y * 500 + x] = 30 }
+            }
+        }
+        let correction = PageCleanup.analyze(gray: gray, width: 500, height: 700)
+        #expect(abs(correction.skew - 8) <= 0.25)
+        #expect(correction.shiftY > 0)
+        #expect(correction.shiftY < 0.15)
     }
 
     @Test("rumore e pagina vuota: nessuna rotazione")

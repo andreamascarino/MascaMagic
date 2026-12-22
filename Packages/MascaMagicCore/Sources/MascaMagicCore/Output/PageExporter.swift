@@ -38,11 +38,14 @@ public enum PageExporter {
         let full = try cgImage(from: straight)
         let source = maxDimension.flatMap { PageCleanup.downscaled(full, to: $0) } ?? full
         let resolution = Double(page.resolution) * Double(source.width) / Double(max(full.width, 1))
-        let cleaned = PageCleanup.cleaned(source, resolution: resolution, fromFeeder: page.fromFeeder)
-        guard let turned = PageCleanup.rotated(cleaned.image, quarterTurns: page.quarterTurns) else {
+        let cleaned = PageCleanup.cleaned(
+            source, correction: PageCleanup.analyze(full), resolution: resolution, fromFeeder: page.fromFeeder
+        )
+        let kept = page.crop.flatMap { PageCleanup.cropped(cleaned.image, to: $0) } ?? cleaned.image
+        guard let turned = PageCleanup.rotated(kept, quarterTurns: page.quarterTurns) else {
             throw .io("impossibile ruotare la pagina \(page.index + 1)")
         }
-        return (try ColorConversion.convert(turned, to: mode), cleaned.cutAtTop)
+        return (try ColorConversion.convert(turned, to: mode), page.crop == nil && cleaned.cutAtTop)
     }
 
     private static func decodedImage(from page: ScannedPage) throws(ScanError) -> CGImage {

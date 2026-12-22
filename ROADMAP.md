@@ -51,6 +51,7 @@ Proposta approvata da Andrea il 21/12/2026.
 - ✅ Tasti «Vetro / Fogli multipli» e «Colore / Bianco e nero»; risoluzione, A4, qualità, pulizia di bordi e livelli automatici e nascosti.
 - ✅ Freccia sulle miniature per girare una pagina; PDF sempre cercabile (riconoscimento del testo sul Mac).
 - ✅ Alimentatore eSCL: fine anticipata, inceppamento a metà e connessione chiusa provati con il server finto.
+- ✅ Fogli storti raddrizzati fino a 15 gradi, A4 intero, avviso di taglio in alto; ritaglio con il mouse.
 - ⏳ Prova di Andrea sulla Brother; la HP si potrà provare solo dopo l'installazione.
 
 ## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳

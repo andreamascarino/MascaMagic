@@ -52,6 +52,7 @@ struct ScanView: View {
                 Rectangle().fill(Theme.lineStrong).frame(width: 1)
                 SettingsPane(model: model)
                     .frame(width: 384)
+                    .disabled(model.isCropping)
             }
             Rectangle().fill(Theme.lineStrong).frame(height: 1)
             BottomBar(model: model)
@@ -70,7 +71,7 @@ struct BottomBar: View {
                 .frame(height: 24)
             HStack(spacing: 14) {
                 BackButton { model.screen = .home }
-                    .disabled(model.isBusy)
+                    .disabled(model.isBusy || model.isCropping)
                 Spacer(minLength: 8)
                 if model.isScanning {
                     // «Annulla» prende il posto di «Scansiona»: gli altri tasti non si muovono.

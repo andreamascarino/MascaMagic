@@ -44,6 +44,12 @@ final class AppModel {
             ? "Pagina \(pageNumber(of: page)) forse tagliata in alto: prova dal vetro"
             : "Pagina \(pageNumber(of: page)) forse tagliata in alto: sposta un po' il foglio e riprova"
     }
+    /// Ritaglio in corso: la pagina intera come si vede (già girata) e il riquadro da confermare.
+    private(set) var cropImage: CGImage?
+    var cropDraft = PageCrop.full
+    private var cropPageID: ScannedPage.ID?
+    var isCropping: Bool { cropPageID != nil }
+    private var statusBeforeCrop = ""
     /// Schermata mostrata nella finestra.
     var screen: AppScreen = .home
 
@@ -146,8 +152,8 @@ final class AppModel {
 
     var selectedEntry: ScannerEntry? { entries.first { $0.id == selectedEntryID } }
     var isBusy: Bool { isScanning || isSaving }
-    var canScan: Bool { selectedEntry != nil && !isBusy }
-    var canSave: Bool { !checkedPages.isEmpty && !isBusy }
+    var canScan: Bool { selectedEntry != nil && !isBusy && !isCropping }
+    var canSave: Bool { !checkedPages.isEmpty && !isBusy && !isCropping }
     /// Pagine spuntate, nell'ordine del documento.
     var checkedPages: [ScannedPage] { pages.filter { checkedPageIDs.contains($0.id) } }
     var allPagesChecked: Bool { !pages.isEmpty && checkedPageIDs.count == pages.count }
@@ -349,6 +355,45 @@ final class AppModel {
         textTasks.removeValue(forKey: id)?.cancel()
     }
 
+    // MARK: Ritaglio
+
+    /// Mostra la pagina intera con il riquadro; se era già ritagliata si riparte dal ritaglio di prima.
+    func startCrop(_ id: ScannedPage.ID) {
+        guard !isBusy, !isCropping, var page = pages.first(where: { $0.id == id }) else { return }
+        cropPageID = id
+        cropImage = nil
+        cropDraft = (page.crop ?? .full).turned(by: page.quarterTurns)
+        selectedPageID = id
+        statusBeforeCrop = statusMessage
+        statusMessage = "Trascina i quattro angoli, poi premi «Ritaglia qui»"
+        page.crop = nil
+        let mode = settings.colorMode
+        Task { [page] in
+            let rendered = await Self.render(page, mode: mode)
+            guard cropPageID == id else { return }
+            guard let image = rendered?.image else { return cancelCrop() }
+            cropImage = image
+        }
+    }
+
+    func cancelCrop() {
+        guard isCropping else { return }
+        cropPageID = nil
+        cropImage = nil
+        statusMessage = statusBeforeCrop
+    }
+
+    func confirmCrop() {
+        guard cropImage != nil, let id = cropPageID, let index = pages.firstIndex(where: { $0.id == id }) else { return cancelCrop() }
+        cancelCrop()
+        let crop = cropDraft.isFull ? nil : cropDraft.turned(by: -pages[index].quarterTurns)
+        guard crop != pages[index].crop else { return }
+        pages[index].crop = crop
+        previews[id] = nil
+        renderPreview(of: pages[index])
+        readText(of: pages[index])
+    }
+
     /// Gira una pagina di un quarto in senso orario, nell'anteprima e nel file che si salverà.
     func rotatePage(_ id: ScannedPage.ID) {
         guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
@@ -422,7 +467,7 @@ final class AppModel {
         Task {
             let rendered = await Self.render(page, mode: mode)
             guard generation == previewGeneration,
-                  pages.contains(where: { $0.id == page.id && $0.quarterTurns == page.quarterTurns }) else { return }
+                  pages.contains(where: { $0.id == page.id && $0.quarterTurns == page.quarterTurns && $0.crop == page.crop }) else { return }
             previews[page.id] = rendered?.image
             if rendered?.cutAtTop == true { cutPageIDs.insert(page.id) } else { cutPageIDs.remove(page.id) }
         }

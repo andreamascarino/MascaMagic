@@ -72,10 +72,12 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     public var quarterTurns: Int
     /// Vero se il foglio è passato dall'alimentatore, che di solito non legge i primi millimetri.
     public var fromFeeder: Bool
+    /// Riquadro da tenere scelto dall'utente, sulla pagina raddrizzata e non ancora girata; `nil` = tutta.
+    public var crop: PageCrop?
 
     public init(
         id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil,
-        quarterTurns: Int = 0, fromFeeder: Bool = false
+        quarterTurns: Int = 0, fromFeeder: Bool = false, crop: PageCrop? = nil
     ) {
         self.id = id
         self.index = index
@@ -84,6 +86,7 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
         self.validLineCount = validLineCount
         self.quarterTurns = quarterTurns
         self.fromFeeder = fromFeeder
+        self.crop = crop
     }
 }
 

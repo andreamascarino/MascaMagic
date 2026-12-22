@@ -11,11 +11,25 @@ struct PreviewPane: View {
             if model.pages.isEmpty {
                 emptyState
             } else {
-                mainImage
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(24)
+                cropBar
+                Group {
+                    if model.isCropping {
+                        if let image = model.cropImage {
+                            CropEditor(image: image, crop: $model.cropDraft)
+                        } else {
+                            ProgressView()
+                        }
+                    } else {
+                        mainImage
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 28)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
                 Rectangle().fill(Theme.lineStrong).frame(height: 1)
                 thumbnails
+                    .disabled(model.isCropping)
             }
         }
         .background(Theme.panel)
@@ -53,6 +67,31 @@ struct PreviewPane: View {
 
     private var currentPage: ScannedPage? {
         model.pages.first { $0.id == model.selectedPageID } ?? model.pages.last
+    }
+
+    /// Tasti del ritaglio sopra la pagina, sempre alla stessa altezza.
+    private var cropBar: some View {
+        HStack(spacing: 14) {
+            if model.isCropping {
+                Button("Annulla") { model.cancelCrop() }
+                    .buttonStyle(BigButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button("Tutta la pagina") { model.cropDraft = .full }
+                    .buttonStyle(BigButtonStyle())
+                Button { model.confirmCrop() } label: { BigLabel("Ritaglia qui", systemImage: "checkmark") }
+                    .buttonStyle(BigButtonStyle(kind: .primary))
+                    .disabled(model.cropImage == nil)
+            } else if let page = currentPage {
+                Button { model.startCrop(page.id) } label: {
+                    BigLabel(page.crop == nil ? "Ritaglia" : "Cambia il ritaglio", systemImage: "crop")
+                }
+                .buttonStyle(BigButtonStyle())
+                .disabled(model.isBusy)
+                .help("Scegli con il mouse quale parte della pagina tenere.")
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .center)
+        .padding(.top, 16)
     }
 
     @ViewBuilder private var mainImage: some View {
