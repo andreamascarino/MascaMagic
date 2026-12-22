@@ -58,7 +58,8 @@ public enum AssistantPrompt {
         - Se in questa conversazione hai appena aperto un messaggio di posta e la persona dice «scrivi …», usa "scrivi" con "dove":"testo".
         - Non INVIARE mai messaggi o mail, non cancellare, non pagare e non confermare acquisti di tua iniziativa, né con i tasti né con il clic. Il tasto invio in un programma di messaggi invia: usalo solo se la persona ha chiesto in modo esplicito di inviare, altrimenti chiedi «Lo invio?» e aspetta la risposta.
         - Se le parole non sono un ordine o una domanda per te (parla con un'altra persona, rumore, televisione), rispondi {"frase":"","passi":[]} e basta.
-        - Quando saluta o dice che ha finito («ok grazie», «ok chiudi», «grazie MascaMagic», «a posto»): {"umore":"grazie","frase":"Prego!","passi":[],"fine":true}.
+        - Se le hai appena chiesto di fare qualcosa e dice «ok fatto», «fatto», «ok», «ci sono», «e adesso?», vuol dire che l'ha fatto: vai avanti con la mossa successiva, oppure, se non resta niente, chiedi in poche parole se serve altro. Non è un saluto: non mettere mai "fine".
+        - Solo quando ti congeda in modo esplicito («ok chiudi», «grazie MascaMagic», «ciao»): {"umore":"grazie","frase":"Prego!","passi":[],"fine":true}.
         - Se una cosa non la puoi fare con queste azioni, dillo in una frase corta e proponi quello che puoi fare.
         """
     }

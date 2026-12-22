@@ -259,8 +259,20 @@ final class AssistantModel {
         }
         quickEmptyEndings = 0
         question = ""
-        if QuickCommand.isGoodbye(text) {
+        // Con un passo in corso «ok fatto» fa proseguire; chiude solo un congedo esplicito.
+        let waiting = !steps.isEmpty
+        if waiting, !isBusy, QuickCommand.isStepDone(text) {
+            nextStep()
+            return
+        }
+        if QuickCommand.isGoodbye(text, waiting: waiting) {
             sayGoodbye("Prego!")
+            return
+        }
+        if waiting, !isBusy, QuickCommand.isThanks(text) {
+            say = "Prego! Dimmi «fatto» quando hai finito il passo."
+            speakIfNeeded(say)
+            if mood != .parlo { autoListen() }
             return
         }
         guard !isBusy else { return }
@@ -390,8 +402,8 @@ final class AssistantModel {
             steps = []
             stepIndex = 0
             speakIfNeeded(say)
-            if mood != .parlo { autoListen() }
         }
+        if mood != .parlo { autoListen() }
     }
 
     /// Chiede al cappello di spiegare di nuovo il passo corrente.
@@ -502,7 +514,8 @@ final class AssistantModel {
     /// Risposta a un ordine dato a voce: le azioni si eseguono subito, senza tasti.
     /// Vero se le azioni sono riuscite e il modello vuole rivedere lo schermo per proseguire.
     private func handleSpoken(_ reply: AssistantReply) async -> Bool {
-        if reply.done {
+        // Il modello può proporre di chiudere, ma vale solo se la persona ha salutato davvero.
+        if reply.done, QuickCommand.allowsClosing(lastQuestion ?? "") {
             sayGoodbye(reply.say.isEmpty ? "Prego!" : reply.say)
             return false
         }

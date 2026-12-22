@@ -65,4 +65,25 @@ struct QuickCommandTests {
             #expect(!QuickCommand.isGoodbye(t), "\(t)")
         }
     }
+
+    @Test func okFattoFaProseguireENonChiude() {
+        for t in ["ok fatto", "Fatto!", "Ok, fatto grazie", "ci sono", "ok", "va bene", "ho finito", "fatto, e adesso?", "MascaMagic ho fatto", "L'ho fatto"] {
+            #expect(QuickCommand.isStepDone(t), "\(t)")
+            #expect(!QuickCommand.isGoodbye(t), "\(t)")
+            #expect(!QuickCommand.allowsClosing(t), "\(t)")
+        }
+        for t in ["ok grazie", "grazie MascaMagic", "ok chiudi", "MascaMagic", "", "non ho fatto", "apri Safari", "non ci sono riuscito"] {
+            #expect(!QuickCommand.isStepDone(t), "\(t)")
+        }
+    }
+
+    @Test func conUnPassoInCorsoServeUnCongedoEsplicito() {
+        #expect(!QuickCommand.isGoodbye("ok grazie", waiting: true))
+        #expect(QuickCommand.isThanks("ok grazie"))
+        for t in ["ok chiudi", "grazie MascaMagic", "basta così"] {
+            #expect(QuickCommand.isGoodbye(t, waiting: true), "\(t)")
+        }
+        #expect(QuickCommand.allowsClosing("va bene, ciao"))
+        #expect(!QuickCommand.allowsClosing("scrivi a Mario"))
+    }
 }

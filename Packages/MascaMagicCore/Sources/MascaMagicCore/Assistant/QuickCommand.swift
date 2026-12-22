@@ -31,18 +31,66 @@ public enum QuickCommand {
 
     /// Parole con cui la persona chiude l'ascolto («ok chiudi», «grazie MascaMagic»), senza passare
     /// dal modello. Il nome può arrivare storpiato o spezzato dal riconoscimento («masca magic»).
-    public static func isGoodbye(_ text: String) -> Bool {
-        let parole = text.lowercased()
-            .components(separatedBy: CharacterSet.letters.inverted)
-            .filter { !$0.isEmpty && !$0.hasPrefix("masc") && !$0.hasPrefix("magic") }
-        let frase = parole.drop { ["ok", "okay", "va", "bene"].contains($0) }.joined(separator: " ")
-        return saluti.contains(frase)
+    /// - Parameter waiting: MascaMagic ha appena chiesto di fare qualcosa: un semplice «ok grazie»
+    ///   non basta a chiudere, serve un congedo esplicito.
+    public static func isGoodbye(_ text: String, waiting: Bool = false) -> Bool {
+        let (frase, conNome) = frase(text)
+        if chiusure.contains(frase) { return true }
+        return ringraziamenti.contains(frase) && (conNome || !waiting)
     }
 
-    private static let saluti: Set<String> = [
-        "grazie", "grazie mille", "chiudi", "chiudi grazie", "grazie chiudi", "chiuditi", "puoi chiudere",
+    /// Un ringraziamento senza altro: non è una domanda e non dice che il passo è fatto.
+    public static func isThanks(_ text: String) -> Bool {
+        ringraziamenti.contains(frase(text).0)
+    }
+
+    /// «Ok fatto», «ci sono», «e adesso?»: la persona ha eseguito il passo e si va avanti.
+    public static func isStepDone(_ text: String) -> Bool {
+        var parole = frase(text).0.split(separator: " ").map(String.init)
+        while let ultima = parole.last, ["grazie", "ok", "okay"].contains(ultima) { parole.removeLast() }
+        if parole.isEmpty { return !isThanks(text) && soloAssenso(text) }
+        return passoFatto.contains(parole.joined(separator: " "))
+    }
+
+    /// Il modello propone di chiudere (`fine`): gli si crede solo se la persona ha davvero salutato.
+    public static func allowsClosing(_ text: String) -> Bool {
+        guard !isStepDone(text) else { return false }
+        return frase(text).0.split(separator: " ").contains { parola in
+            ["grazie", "basta", "ciao", "arrivederci", "smetti"].contains(String(parola)) || parola.hasPrefix("chiud")
+        }
+    }
+
+    /// Solo lettere minuscole, senza il nome e senza «ok» o «va bene» in testa; e se c'era il nome.
+    private static func frase(_ text: String) -> (String, conNome: Bool) {
+        let tutte = lettere(text)
+        let parole = tutte.filter { !$0.hasPrefix("masc") && !$0.hasPrefix("magic") }
+        let resto = parole.drop { ["ok", "okay", "va", "bene"].contains($0) }
+        return (resto.joined(separator: " "), parole.count < tutte.count)
+    }
+
+    private static func lettere(_ text: String) -> [String] {
+        text.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
+    }
+
+    /// Vero per «ok», «va bene» e basta (non per il solo nome o per il silenzio).
+    private static func soloAssenso(_ text: String) -> Bool {
+        lettere(text).contains { ["ok", "okay", "bene"].contains($0) }
+    }
+
+    private static let chiusure: Set<String> = [
+        "chiudi", "chiudi grazie", "grazie chiudi", "chiuditi", "puoi chiudere", "grazie puoi chiudere",
         "basta", "basta così", "basta grazie", "basta così grazie",
-        "smetti", "smetti di ascoltare", "non ascoltare più", "ho finito", "ho finito grazie",
+        "smetti", "smetti di ascoltare", "non ascoltare più",
+    ]
+
+    private static let ringraziamenti: Set<String> = ["grazie", "grazie mille"]
+
+    private static let passoFatto: Set<String> = [
+        "fatto", "ho fatto", "l ho fatto", "già fatto", "tutto fatto", "sì fatto", "sì ho fatto", "fatto tutto",
+        "ecco fatto", "finito", "ho finito", "ci sono", "sì ci sono", "eccomi", "a posto", "tutto a posto", "perfetto",
+        "fatto e adesso", "fatto e ora", "fatto e poi", "fatto adesso", "e adesso", "e ora", "e poi", "adesso", "poi",
+        "ho fatto e adesso", "ho fatto e ora", "avanti", "vai avanti", "andiamo avanti", "continua",
+        "prossimo", "prossimo passo", "passo successivo", "il prossimo",
     ]
 
     // MARK: Parti
