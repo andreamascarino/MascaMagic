@@ -61,7 +61,7 @@ struct ModelsTests {
 
     @Test("Gli errori hanno un messaggio in italiano")
     func errorMessages() {
-        #expect(ScanError.feederEmpty.localizedDescription == "Non ci sono fogli nell'alimentatore.")
+        #expect(ScanError.feederEmpty.localizedDescription == "Non ci sono fogli nel vassoio in alto. Mettili lì e riprova, oppure scegli «Vetro».")
         #expect(ScanError.timeout.errorDescription?.isEmpty == false)
     }
 }

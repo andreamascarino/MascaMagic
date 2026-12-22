@@ -14,6 +14,27 @@ enum Theme {
     static let ok = Color(red: 46 / 255, green: 139 / 255, blue: 87 / 255)
 }
 
+private struct UIScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    /// Quanto ingrandire testi, tasti e spazi rispetto alle misure di base: cresce con la finestra.
+    /// Lo imposta `ContentView`; altrove (la finestrella sempre in vista) resta 1.
+    var uiScale: CGFloat {
+        get { self[UIScaleKey.self] }
+        set { self[UIScaleKey.self] = newValue }
+    }
+}
+
+extension Theme {
+    /// Le misure di base sono pensate per una finestra di 1180 × 800. A scatti del 5%, mai sotto 1.
+    static func scale(for size: CGSize) -> CGFloat {
+        let ratio = min(size.width / 1180, size.height / 800)
+        return min(max((ratio * 20).rounded(.down) / 20, 1), 1.8)
+    }
+}
+
 /// Tasto grande: pieno corallo per l'azione principale, bianco bordato per le altre.
 struct BigButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
@@ -29,6 +50,7 @@ struct BigButtonStyle: ButtonStyle {
 }
 
 private struct BigButtonBody: View {
+    @Environment(\.uiScale) private var u
     let configuration: ButtonStyleConfiguration
     let kind: BigButtonStyle.Kind
     let height: CGFloat
@@ -37,13 +59,13 @@ private struct BigButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18 * u, style: .continuous)
         configuration.label
-            .font(.system(size: fontSize, weight: .bold))
+            .font(.system(size: fontSize * u, weight: .bold))
             .foregroundStyle(kind == .primary ? Color.white : Theme.ink)
             .lineLimit(1)
-            .padding(.horizontal, 20)
-            .frame(minWidth: minWidth, minHeight: height, maxHeight: height)
+            .padding(.horizontal, 20 * u)
+            .frame(minWidth: minWidth.map { $0 * u }, minHeight: height * u, maxHeight: height * u)
             .background(shape.fill(kind == .primary ? Theme.coral : Color.white))
             .overlay(shape.strokeBorder(kind == .primary ? Color.clear : Theme.lineStrong, lineWidth: 2))
             .contentShape(shape)
@@ -53,6 +75,7 @@ private struct BigButtonBody: View {
 
 /// Icona e testo affiancati per i tasti grandi.
 struct BigLabel: View {
+    @Environment(\.uiScale) private var u
     let title: String
     let systemImage: String
 
@@ -62,7 +85,7 @@ struct BigLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 8 * u) {
             Image(systemName: systemImage)
             Text(title)
         }
@@ -71,11 +94,12 @@ struct BigLabel: View {
 
 /// Tasto «Inizio» per tornare alla schermata iniziale.
 struct BackButton: View {
+    @Environment(\.uiScale) private var u
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 6 * u) {
                 Image(systemName: "chevron.left")
                 Text("Inizio")
             }

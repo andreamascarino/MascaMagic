@@ -41,6 +41,14 @@ jobs:
         run: |
           sed -i '' "s/CFBundleShortVersionString: \".*\"/CFBundleShortVersionString: \"${VERSION}\"/" project.yml
           grep CFBundleShortVersionString project.yml
+      # Il numero di build è quello dell'esecuzione: sale da solo a ogni DMG.
+      - name: Numero di build e nome del DMG
+        run: |
+          sed -i '' "s/CFBundleVersion: \".*\"/CFBundleVersion: \"${GITHUB_RUN_NUMBER}\"/" project.yml
+          VERSIONE=$(sed -n 's/.*CFBundleShortVersionString: "\(.*\)"/\1/p' project.yml)
+          test -n "$VERSIONE"
+          echo "NOME=MascaMagic-${VERSIONE}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          grep CFBundle project.yml
       - name: Genera il progetto
         run: xcodegen generate
       - name: Build Release universale (arm64 + x86_64)
@@ -127,21 +135,45 @@ jobs:
           echo "$ARCHS" | grep -qw x86_64
           diag/mascamagic-diag --aiuto
           ditto -c -k --keepParent diag/mascamagic-diag mascamagic-diag.zip
-      - name: Crea MascaMagic.dmg
+      - name: Crea il DMG
         run: |
           mkdir -p dmg/Strumenti
           cp -R build/Build/Products/Release/MascaMagic.app dmg/
           cp diag/mascamagic-diag dmg/Strumenti/
           ln -s /Applications dmg/Applications
-          hdiutil create -volname MascaMagic -srcfolder dmg -ov -format UDZO MascaMagic.dmg
-          hdiutil verify MascaMagic.dmg
-          shasum -a 256 MascaMagic.dmg | tee MascaMagic.dmg.sha256
+          hdiutil create -volname MascaMagic -srcfolder dmg -ov -format UDZO "$NOME.dmg"
+          hdiutil verify "$NOME.dmg"
+          shasum -a 256 "$NOME.dmg" | tee "$NOME.dmg.sha256"
+      # Si controlla il DMG finito, non le cartelle di lavoro: ogni programma dentro deve girare
+      # sia sui Mac con chip Apple sia su quelli Intel, anche il motore della voce e la diagnostica.
+      - name: Verifica che ogni programma nel DMG sia universale
+        run: |
+          set -euo pipefail
+          mkdir -p montato
+          hdiutil attach "$NOME.dmg" -nobrowse -readonly -mountpoint montato
+          trovati=0; errori=0
+          while IFS= read -r -d '' f; do
+            file -b "$f" | grep -q "Mach-O" || continue
+            trovati=$((trovati + 1))
+            archi=$(lipo -archs "$f")
+            echo "UNIVERSALE? ${f#montato/}: $archi"
+            for a in arm64 x86_64; do
+              echo "$archi" | grep -qw "$a" || { echo "::error::${f#montato/} non contiene $a"; errori=1; }
+            done
+          done < <(find montato -type f -print0)
+          for atteso in MascaMagic.app/Contents/MacOS/MascaMagic MascaMagic.app/Contents/Resources/Voce/mascamagic-voce Strumenti/mascamagic-diag; do
+            test -f "montato/$atteso" || { echo "::error::manca $atteso"; errori=1; }
+          done
+          codesign --verify --deep --strict montato/MascaMagic.app
+          hdiutil detach montato
+          echo "Programmi controllati: $trovati"
+          test "$errori" -eq 0
       - uses: actions/upload-artifact@v4
         with:
-          name: MascaMagic-dmg
+          name: ${{ env.NOME }}
           path: |
-            MascaMagic.dmg
-            MascaMagic.dmg.sha256
+            ${{ env.NOME }}.dmg
+            ${{ env.NOME }}.dmg.sha256
           if-no-files-found: error
       # Lo zip conserva il bit eseguibile, che upload-artifact da solo perderebbe.
       - uses: actions/upload-artifact@v4
@@ -173,12 +205,15 @@ jobs:
         run: |
           # Il tag va messo sul commit da cui il DMG è stato costruito, non su quello di questo workflow.
           SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ESECUZIONE}" --jq .head_sha)
-          ( cd artefatti/MascaMagic-dmg && shasum -a 256 -c MascaMagic.dmg.sha256 )
+          ( cd artefatti/MascaMagic-* && shasum -a 256 -c ./*.dmg.sha256 )
+          # Nella release pubblica il nome resta sempre lo stesso, così il link non cambia.
+          cp artefatti/MascaMagic-*/*.dmg MascaMagic.dmg
+          shasum -a 256 MascaMagic.dmg > MascaMagic.dmg.sha256
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SHA" \
             --title "MascaMagic ${TAG#v}" \
             --notes-file docs/note-release.md \
-            artefatti/MascaMagic-dmg/MascaMagic.dmg \
-            artefatti/MascaMagic-dmg/MascaMagic.dmg.sha256 \
+            MascaMagic.dmg \
+            MascaMagic.dmg.sha256 \
             artefatti/mascamagic-diag/mascamagic-diag.zip

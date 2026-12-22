@@ -315,6 +315,51 @@ struct ESCLScanEngineTests {
         #expect(second.error == .unreachable("connessione persa"))
     }
 
+    @Test("alimentatore: inceppamento segnalato solo dallo stato dopo il 404")
+    func alimentatoreInceppatoAllaFine() async {
+        var config = Self.adfConfig
+        config.pages = [ESCLFixtures.jpeg(1)]
+        config.statuses = [ESCLFixtures.idleAdfLoaded, ESCLFixtures.adfJam]
+        let (events, error, _) = await Self.run(config, settings: Self.feeder)
+        #expect(error == .paperJam)
+        #expect(Self.pages(events).count == 1)
+    }
+
+    @Test("alimentatore: 404 mentre i fogli stanno ancora passando → si richiede la pagina, con un limite")
+    func alimentatoreFineTroppoPresto() async {
+        var config = Self.adfConfig
+        config.pages = [ESCLFixtures.jpeg(1), ESCLFixtures.jpeg(2)]
+        config.earlyEndBeforePage = 1
+        config.statuses = [ESCLFixtures.idleAdfLoaded, ESCLFixtures.adfWorking, ESCLFixtures.idleAdfEmpty]
+        let (events, error, _) = await Self.run(config, settings: Self.feeder)
+        #expect(error == nil)
+        #expect(Self.pages(events).count == 2)
+
+        config.pages = [ESCLFixtures.jpeg(1)]
+        config.earlyEndBeforePage = nil
+        config.statuses = [ESCLFixtures.idleAdfLoaded, ESCLFixtures.adfWorking]
+        let blocked = await Self.run(config, settings: Self.feeder)
+        #expect(blocked.error == nil)
+        #expect(await blocked.server.nextDocumentRequests == 5)
+    }
+
+    @Test("alimentatore: connessione chiusa dopo l'ultimo foglio, finita solo se il lavoro risulta completo")
+    func alimentatoreConnessioneChiusa() async {
+        var config = Self.adfConfig
+        config.pages = [ESCLFixtures.jpeg(1), ESCLFixtures.jpeg(2)]
+        config.failure = (.nextDocument(3), .unreachable("connessione chiusa"))
+        config.statuses = [ESCLFixtures.idleAdfLoaded, ESCLFixtures.finishedJob(images: 2)]
+        let complete = await Self.run(config, settings: Self.feeder)
+        #expect(complete.error == nil)
+        #expect(Self.pages(complete.events).count == 2)
+
+        // Un foglio in più acquisito dallo scanner ma mai arrivato: l'errore si deve vedere.
+        config.statuses = [ESCLFixtures.idleAdfLoaded, ESCLFixtures.finishedJob(images: 3)]
+        let lost = await Self.run(config, settings: Self.feeder)
+        #expect(lost.error == .unreachable("connessione chiusa"))
+        #expect(Self.pages(lost.events).count == 2)
+    }
+
     @Test("alimentatore richiesto su uno scanner che non lo ha")
     func alimentatoreAssente() async {
         let (_, error, server) = await Self.run(FakeESCLServer.Config(), settings: Self.feeder)

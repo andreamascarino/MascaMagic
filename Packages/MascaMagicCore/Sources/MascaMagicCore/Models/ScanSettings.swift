@@ -111,6 +111,20 @@ public struct ScanSettings: Sendable, Codable, Hashable {
 
     public static let `default` = ScanSettings()
 
+    /// Impostazioni con tutto ciò che l'utente non vede già deciso: A4, qualità, un solo PDF e risoluzione
+    /// (300 DPI dal vetro, 200 dall'alimentatore, dove contano velocità e peso del file).
+    /// Restano sue la sorgente, il colore e il formato del file. Il bianco e nero è in toni di grigio:
+    /// a un bit solo le scritte leggere e i timbri sparirebbero.
+    public var automatic: ScanSettings {
+        ScanSettings(
+            source: source,
+            colorMode: colorMode == .color ? .color : .grayscale,
+            resolution: source == .feeder ? 200 : 300,
+            paperSize: .a4,
+            outputFormat: outputFormat
+        )
+    }
+
     /// Adatta le impostazioni a ciò che lo scanner sa fare: sorgente e modo colore supportati,
     /// risoluzione più vicina tra quelle disponibili.
     public func adapted(to capabilities: ScannerCapabilities) -> ScanSettings {

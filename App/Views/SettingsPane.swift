@@ -1,56 +1,90 @@
 import MascaMagicCore
 import SwiftUI
 
-/// Opzioni a destra: scanner trovati, parametri di scansione, formato del file.
-/// Ogni riga è un bersaglio grande: si preme la riga intera.
+/// Opzioni a destra: scanner trovati, da dove arrivano i fogli, colore, formato del file.
+/// Il resto (risoluzione, A4, qualità, pulizia, testo cercabile) è automatico: vedi `ScanSettings.automatic`.
 struct SettingsPane: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
 
+    @State private var showsAdvanced = false
+
     private var caps: ScannerCapabilities? { model.capabilities }
-    /// Riga di opzione aperta in questo momento (una sola alla volta).
-    @State private var openRow: String?
 
     var body: some View {
+        VStack(spacing: 0) {
+            if showsAdvanced {
+                AdvancedPane(model: model)
+            } else {
+                mainOptions
+            }
+            Rectangle().fill(Theme.lineStrong).frame(height: 1)
+            advancedButton
+        }
+        .disabled(model.isBusy)
+    }
+
+    /// Sempre in fondo alla colonna, nello stesso punto: apre le opzioni avanzate al posto delle altre e poi le richiude.
+    private var advancedButton: some View {
+        Button { showsAdvanced.toggle() } label: {
+            HStack(spacing: 10 * u) {
+                Text(showsAdvanced ? "Chiudi le opzioni avanzate" : "Opzioni avanzate")
+                Spacer()
+                if model.advanced != .normal, !showsAdvanced {
+                    Text("modificate").foregroundStyle(Theme.coral)
+                }
+                Image(systemName: showsAdvanced ? "chevron.down" : "chevron.up").accessibilityHidden(true)
+            }
+            .font(.system(size: 16 * u, weight: .semibold))
+            .foregroundStyle(Theme.inkSoft)
+            .padding(.horizontal, 26 * u)
+            .frame(maxWidth: .infinity, minHeight: 48 * u)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var mainOptions: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 22 * u) {
                 section("Scanner") {
                     scannerList
                 }
                 if let entry = model.selectedEntry {
                     protocolFooter(for: entry)
-                        .padding(.top, -12)
+                        .padding(.top, -12 * u)
                 }
 
-                section("Scansione") {
-                    OptionRow(
-                        title: "Sorgente",
-                        openRow: $openRow,
-                        options: (caps?.sources ?? ScanSource.allCases).map { ($0, $0.displayName) },
-                        selection: $model.settings.source
-                    )
-                    rowDivider
-                    OptionRow(
-                        title: "Colore",
-                        openRow: $openRow,
-                        options: (caps?.colorModes ?? ColorMode.allCases).map { ($0, $0.displayName) },
-                        selection: $model.settings.colorMode
-                    )
-                    rowDivider
-                    OptionRow(
-                        title: "Risoluzione",
-                        openRow: $openRow,
-                        options: resolutions.map { ($0, "\($0) DPI") },
-                        selection: $model.settings.resolution
-                    )
-                    rowDivider
-                    OptionRow(
-                        title: "Formato carta",
-                        openRow: $openRow,
-                        options: paperSizes.map { ($0, $0.displayName) },
-                        selection: $model.settings.paperSize
-                    )
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    Text("Dove sono i fogli").font(.system(size: 19 * u, weight: .bold))
+                    HStack(spacing: 12 * u) {
+                        ChoiceTile("Vetro", systemImage: "doc", isOn: model.settings.source == .flatbed) {
+                            model.settings.source = .flatbed
+                        }
+                        .disabled(!isAvailable(.flatbed))
+                        ChoiceTile("Fogli multipli", systemImage: "doc.on.doc", isOn: model.settings.source == .feeder) {
+                            model.settings.source = .feeder
+                        }
+                        .disabled(!isAvailable(.feeder))
+                    }
+                    // Altezza fissa: cambiando scelta, i tasti sotto non si spostano.
+                    Text(sourceHint)
+                        .font(.system(size: 16 * u))
+                        .foregroundStyle(Theme.inkSoft)
+                        .frame(maxWidth: .infinity, minHeight: 42 * u, alignment: .topLeading)
                 }
-                .disabled(model.selectedEntry == nil)
+
+                VStack(alignment: .leading, spacing: 10 * u) {
+                    Text("Colore").font(.system(size: 19 * u, weight: .bold))
+                    HStack(spacing: 12 * u) {
+                        ChoiceTile("Colore", systemImage: "paintpalette", isOn: model.settings.colorMode == .color) {
+                            model.settings.colorMode = .color
+                        }
+                        ChoiceTile("Bianco e nero", systemImage: "circle.lefthalf.filled", isOn: model.settings.colorMode != .color) {
+                            model.settings.colorMode = .grayscale
+                        }
+                    }
+                }
 
                 section("File") {
                     HStack {
@@ -59,33 +93,19 @@ struct SettingsPane: View {
                         FormatSwitch(selection: $model.settings.outputFormat)
                     }
                     .rowFrame()
-                    rowDivider
-                    HStack(spacing: 14) {
-                        Text("Qualità \(Int((model.settings.jpegQuality * 100).rounded()))%")
-                        Slider(value: $model.settings.jpegQuality, in: 0.3...1)
-                            .controlSize(.large)
-                    }
-                    .rowFrame()
-                    if model.settings.outputFormat == .pdf {
-                        rowDivider
-                        Toggle("Un solo PDF con tutte le pagine", isOn: $model.settings.multipagePDF)
-                            .toggleStyle(.switch)
-                            .rowFrame()
-                    }
                 }
                 if let description = model.saveDescription {
                     Text(description)
-                        .font(.system(size: 15))
+                        .font(.system(size: 15 * u))
                         .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, -12)
+                        .padding(.top, -12 * u)
                 }
             }
-            .font(.system(size: 18))
-            .padding(.horizontal, 26)
-            .padding(.vertical, 22)
+            .font(.system(size: 18 * u))
+            .padding(.horizontal, 26 * u)
+            .padding(.vertical, 22 * u)
         }
-        .disabled(model.isBusy)
     }
 
     private var rowDivider: some View {
@@ -93,8 +113,8 @@ struct SettingsPane: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 19, weight: .bold))
+        VStack(alignment: .leading, spacing: 10 * u) {
+            Text(title).font(.system(size: 19 * u, weight: .bold))
             VStack(spacing: 0) { content() }
                 .card()
         }
@@ -111,7 +131,7 @@ struct SettingsPane: View {
                 }
                 .rowFrame()
             } else {
-                HStack(spacing: 10) {
+                HStack(spacing: 10 * u) {
                     ProgressView().controlSize(.small)
                     Text("Ricerca in corso…").foregroundStyle(Theme.inkSoft)
                     Spacer()
@@ -137,121 +157,220 @@ struct SettingsPane: View {
         var text = "Protocollo: \(device.protocolKind.displayName) · \(AppModel.describe(device.endpoint))"
         let others = entry.availableProtocols.dropFirst().map(\.displayName)
         if !others.isEmpty { text += "\nRaggiungibile anche con: " + others.joined(separator: ", ") }
-        return Text(text).font(.system(size: 12)).foregroundStyle(Theme.inkSoft).textSelection(.enabled)
+        return Text(text).font(.system(size: 12 * u)).foregroundStyle(Theme.inkSoft).textSelection(.enabled)
     }
 
-    /// Risoluzioni offerte; include sempre quella corrente, così la riga non resta senza valore.
-    private var resolutions: [Int] {
-        var values = caps?.resolutions ?? [100, 150, 200, 300, 600]
-        if !values.contains(model.settings.resolution) { values.append(model.settings.resolution) }
-        return values.sorted()
-    }
+    /// Finché lo scanner non ha detto che cosa sa fare, entrambe le scelte restano libere.
+    private func isAvailable(_ source: ScanSource) -> Bool { caps?.sources.contains(source) ?? true }
 
-    /// Formati carta offerti: sul piano quelli dichiarati dallo scanner, se li conosce.
-    private var paperSizes: [PaperSize] {
-        var values = PaperSize.allCases
-        if model.settings.source == .flatbed, let limited = caps?.flatbedPaperSizes, !limited.isEmpty {
-            values = limited
-        }
-        if !values.contains(model.settings.paperSize) { values.append(model.settings.paperSize) }
-        return values
+    private var sourceHint: String {
+        if !isAvailable(.feeder) { return "Questo scanner ha solo il vetro: un foglio alla volta." }
+        return model.settings.source == .flatbed
+            ? "Un foglio alla volta, appoggiato sul vetro."
+            : "Metti i fogli nel vassoio in alto: li prende tutti, uno dopo l'altro."
     }
 }
 
 private extension View {
     /// Misure comuni delle righe di opzione: alte 52 punti, con margine laterale.
-    func rowFrame() -> some View {
-        self
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    func rowFrame() -> some View { modifier(RowFrame()) }
+}
+
+private struct RowFrame: ViewModifier {
+    @Environment(\.uiScale) private var u
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 20 * u)
+            .frame(maxWidth: .infinity, minHeight: 52 * u, alignment: .leading)
     }
 }
 
-/// Riga di opzione: premendola si aprono sotto le scelte, con la stessa grafica del resto.
-/// Niente menu di sistema: le scelte sono righe grandi, quella attiva ha la spunta corallo.
-private struct OptionRow<Value: Hashable>: View {
+/// Tasto grande con icona per scegliere tra due possibilità affiancate; quella attiva è bordata di corallo.
+private struct ChoiceTile: View {
+    @Environment(\.uiScale) private var u
     let title: String
-    @Binding var openRow: String?
-    let options: [(value: Value, name: String)]
-    @Binding var selection: Value
+    let systemImage: String
+    let isOn: Bool
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
-    init(title: String, openRow: Binding<String?>, options: [(Value, String)], selection: Binding<Value>) {
+    init(_ title: String, systemImage: String, isOn: Bool, action: @escaping () -> Void) {
         self.title = title
-        self._openRow = openRow
-        self.options = options.map { (value: $0.0, name: $0.1) }
-        self._selection = selection
-    }
-
-    private var isOpen: Bool { openRow == title }
-
-    private var currentName: String {
-        options.first { $0.value == selection }?.name ?? ""
+        self.systemImage = systemImage
+        self.isOn = isOn
+        self.action = action
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) { openRow = isOpen ? nil : title }
-            } label: {
-                HStack(spacing: 10) {
-                    Text(title)
-                    Spacer()
-                    Text(currentName).fontWeight(.semibold)
-                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Theme.coral)
-                        .accessibilityHidden(true)
-                }
-                .rowFrame()
-                .contentShape(Rectangle())
+        let shape = RoundedRectangle(cornerRadius: 18 * u, style: .continuous)
+        Button(action: action) {
+            VStack(spacing: 8 * u) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 26 * u, weight: .semibold))
+                    .foregroundStyle(isOn ? Theme.coral : Theme.inkSoft)
+                    .frame(height: 32 * u)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.system(size: 18 * u, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(title): \(currentName)")
-            .accessibilityHint(isOpen ? "Chiude le scelte" : "Mostra le scelte")
+            .frame(maxWidth: .infinity, minHeight: 92 * u)
+            .background(shape.fill(isOn ? Theme.coralTint : Color.white))
+            .overlay(shape.strokeBorder(isOn ? Theme.coral : Theme.lineStrong, lineWidth: isOn ? 3 : 2))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
 
-            if isOpen {
-                ForEach(options, id: \.value) { option in
-                    let isCurrent = option.value == selection
-                    Button {
-                        selection = option.value
-                        withAnimation(.easeInOut(duration: 0.15)) { openRow = nil }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: isCurrent ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 20))
-                                .foregroundStyle(isCurrent ? Theme.coral : Theme.inkSoft)
-                                .accessibilityHidden(true)
-                            Text(option.name).fontWeight(isCurrent ? .semibold : .regular)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 20)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .background(isCurrent ? Theme.coralTint : Theme.ground)
-                        .contentShape(Rectangle())
+/// «Opzioni avanzate»: solo i valori che lo scanner in uso dichiara, più il tasto per tornare al normale.
+private struct AdvancedPane: View {
+    @Environment(\.uiScale) private var u
+    @Bindable var model: AppModel
+
+    private enum Tone: CaseIterable { case color, gray, black }
+
+    var body: some View {
+        let usable = model.usableAdvanced
+        let sizes = AdvancedOptions.paperSizes(for: model.capabilities, source: model.settings.source)
+        let resolutions: [Int?] = [nil] + AdvancedOptions.resolutions(for: model.capabilities).map { $0 }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18 * u) {
+                group("Risoluzione (dpi)") {
+                    SegmentRow(values: resolutions, selected: usable.resolution) { dpi in dpi.map { "\($0)" } ?? "Automatica" } pick: {
+                        model.advanced.resolution = $0
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
                 }
+                group("Formato del foglio") {
+                    SegmentRow(values: sizes, selected: usable.paperSize) { $0.displayName } pick: { model.advanced.paperSize = $0 }
+                }
+                group("Colore") {
+                    SegmentRow(values: Tone.allCases, selected: tone, name: toneName, pick: pickTone)
+                    Text("Il nero puro rende i PDF molto leggeri, ma timbri e scritte chiare possono sparire.")
+                        .font(.system(size: 14 * u))
+                        .foregroundStyle(Theme.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                group("Qualità del file") {
+                    SegmentRow(values: FileQuality.allCases, selected: usable.quality) { $0.displayName } pick: { model.advanced.quality = $0 }
+                }
+                group("Correzioni automatiche") {
+                    VStack(spacing: 0) {
+                        correction("Raddrizza il foglio", $model.advanced.corrections.straightens)
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                        correction("Pulisci i bordi", $model.advanced.corrections.cleansEdges)
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                        correction("Schiarisci la carta", $model.advanced.corrections.brightens)
+                    }
+                    .card()
+                }
+                Button { model.advanced = .normal } label: {
+                    Text("Torna ai valori normali").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(BigButtonStyle(fontSize: 17))
+                .disabled(model.advanced == .normal)
+            }
+            .padding(.horizontal, 26 * u)
+            .padding(.vertical, 22 * u)
+        }
+    }
+
+    private var tone: Tone {
+        model.settings.colorMode == .color ? .color : (model.advanced.pureBlack ? .black : .gray)
+    }
+
+    private func toneName(_ tone: Tone) -> String {
+        switch tone {
+        case .color: "Colore"
+        case .gray: "Grigi"
+        case .black: "Nero puro"
+        }
+    }
+
+    private func pickTone(_ tone: Tone) {
+        model.advanced.pureBlack = tone == .black
+        model.settings.colorMode = tone == .color ? .color : .grayscale
+    }
+
+    private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8 * u) {
+            Text(title).font(.system(size: 17 * u, weight: .bold))
+            content()
+        }
+    }
+
+    private func correction(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+                .font(.system(size: 17 * u))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.large)
+        .rowFrame()
+    }
+}
+
+/// Fila di scelte affiancate, tutte larghe uguali; quella attiva è piena di corallo.
+private struct SegmentRow<Value: Hashable>: View {
+    @Environment(\.uiScale) private var u
+    let values: [Value]
+    let selected: Value
+    let name: (Value) -> String
+    let pick: (Value) -> Void
+
+    init(values: [Value], selected: Value, name: @escaping (Value) -> String, pick: @escaping (Value) -> Void) {
+        self.values = values
+        self.selected = selected
+        self.name = name
+        self.pick = pick
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12 * u, style: .continuous)
+        HStack(spacing: 0) {
+            ForEach(values, id: \.self) { value in
+                Button { pick(value) } label: {
+                    Text(name(value))
+                        .font(.system(size: 16 * u, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .foregroundStyle(value == selected ? Color.white : Theme.ink)
+                        .padding(.horizontal, 4 * u)
+                        .frame(maxWidth: .infinity, minHeight: 44 * u)
+                        .background(value == selected ? Theme.coral : Color.white)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(value == selected ? .isSelected : [])
             }
         }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.lineStrong, lineWidth: 2))
     }
 }
 
 /// Scelta tra JPG e PDF con due tasti grandi affiancati.
 private struct FormatSwitch: View {
+    @Environment(\.uiScale) private var u
     @Binding var selection: OutputFormat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12 * u, style: .continuous)
         HStack(spacing: 0) {
             ForEach(OutputFormat.allCases, id: \.self) { format in
                 Button {
                     selection = format
                 } label: {
                     Text(format.displayName)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 17 * u, weight: .semibold))
                         .foregroundStyle(format == selection ? Color.white : Theme.ink)
-                        .frame(width: 84, height: 38)
+                        .frame(width: 84 * u, height: 38 * u)
                         .background(format == selection ? Theme.coral : Color.white)
                         .contentShape(Rectangle())
                 }
@@ -266,6 +385,7 @@ private struct FormatSwitch: View {
 
 /// Riga dell'elenco scanner: nome e, se ce n'è più di uno, il segno di quello scelto.
 private struct ScannerRow: View {
+    @Environment(\.uiScale) private var u
     let entry: ScannerEntry
     let isSelected: Bool
     let showsChoice: Bool
@@ -273,13 +393,13 @@ private struct ScannerRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: 12 * u) {
                 if showsChoice {
                     Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                        .font(.system(size: 20))
+                        .font(.system(size: 20 * u))
                         .foregroundStyle(isSelected ? Theme.coral : Theme.inkSoft)
                 } else {
-                    Circle().fill(Theme.ok).frame(width: 14, height: 14)
+                    Circle().fill(Theme.ok).frame(width: 14 * u, height: 14 * u)
                 }
                 Text(entry.displayName)
                     .fontWeight(.semibold)

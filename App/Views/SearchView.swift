@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Schermata Cerca: un campo grande, qualche scelta rapida e l'elenco dei documenti trovati.
 struct SearchView: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
     @State private var query = ""
     @State private var thisMonthOnly = false
@@ -19,20 +20,20 @@ struct SearchView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 18) {
+        VStack(alignment: .leading, spacing: 20 * u) {
+            HStack(spacing: 18 * u) {
                 BackButton { model.screen = .home }
-                Text("Che documento cerchi?").font(.system(size: 32, weight: .bold))
+                Text("Che documento cerchi?").font(.system(size: 32 * u, weight: .bold))
             }
-            HStack(spacing: 14) {
-                HStack(spacing: 14) {
+            HStack(spacing: 14 * u) {
+                HStack(spacing: 14 * u) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 26, weight: .medium))
+                        .font(.system(size: 26 * u, weight: .medium))
                         .foregroundStyle(Theme.inkSoft)
                         .accessibilityHidden(true)
                     TextField("Scrivi di cosa parla, per esempio: bolletta della luce", text: $query)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 26))
+                        .font(.system(size: 26 * u))
                         .focused($isFieldFocused)
                         .accessibilityLabel("Che documento cerchi?")
                     if !query.isEmpty {
@@ -41,9 +42,9 @@ struct SearchView: View {
                             isFieldFocused = true
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 26))
+                                .font(.system(size: 26 * u))
                                 .foregroundStyle(Theme.inkSoft)
-                                .frame(width: 44, height: 44)
+                                .frame(width: 44 * u, height: 44 * u)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -51,14 +52,14 @@ struct SearchView: View {
                         .accessibilityLabel("Cancella quello che hai scritto")
                     }
                 }
-                .padding(.horizontal, 20)
-                .frame(height: 72)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.coral, lineWidth: 3))
+                .padding(.horizontal, 20 * u)
+                .frame(height: 72 * u)
+                .background(RoundedRectangle(cornerRadius: 20 * u, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 20 * u, style: .continuous).strokeBorder(Theme.coral, lineWidth: 3))
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 10 * u) {
                 Text("Oppure scegli:")
-                    .font(.system(size: 16))
+                    .font(.system(size: 16 * u))
                     .foregroundStyle(Theme.inkSoft)
                 ForEach(Self.quickSearches, id: \.self) { word in
                     Chip(title: word, isOn: query.caseInsensitiveCompare(word) == .orderedSame) {
@@ -69,9 +70,9 @@ struct SearchView: View {
             }
             resultList
         }
-        .padding(.horizontal, 44)
-        .padding(.vertical, 28)
-        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 44 * u)
+        .padding(.vertical, 28 * u)
+        .frame(maxWidth: 1600 * u, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
         .onAppear { isFieldFocused = true }
         .task(id: SearchKey(query: query, thisMonthOnly: thisMonthOnly)) {
@@ -85,11 +86,11 @@ struct SearchView: View {
 
     @ViewBuilder private var resultList: some View {
         if results.isEmpty {
-            VStack(spacing: 10) {
+            VStack(spacing: 10 * u) {
                 if hasSearched {
-                    Text(emptyTitle).font(.system(size: 24, weight: .bold))
+                    Text(emptyTitle).font(.system(size: 24 * u, weight: .bold))
                     Text(emptyText)
-                        .font(.system(size: 18))
+                        .font(.system(size: 18 * u))
                         .foregroundStyle(Theme.inkSoft)
                         .multilineTextAlignment(.center)
                 } else {
@@ -99,12 +100,12 @@ struct SearchView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 12 * u) {
                     ForEach(results) { record in
                         ResultRow(record: record)
                     }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, 8 * u)
             }
         }
     }
@@ -126,6 +127,7 @@ struct SearchView: View {
 
 /// Scelta rapida sotto il campo di ricerca.
 private struct Chip: View {
+    @Environment(\.uiScale) private var u
     let title: String
     let isOn: Bool
     let action: () -> Void
@@ -133,10 +135,10 @@ private struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 18 * u, weight: .semibold))
                 .foregroundStyle(isOn ? Color.white : Theme.ink)
-                .padding(.horizontal, 20)
-                .frame(height: 48)
+                .padding(.horizontal, 20 * u)
+                .frame(height: 48 * u)
                 .background(Capsule().fill(isOn ? Theme.coral : Color.white))
                 .overlay(Capsule().strokeBorder(isOn ? Theme.coral : Theme.lineStrong, lineWidth: 2))
                 .contentShape(Capsule())
@@ -148,6 +150,7 @@ private struct Chip: View {
 
 /// Riga di un documento trovato: nome, quando e come è nato, tasto Apri.
 private struct ResultRow: View {
+    @Environment(\.uiScale) private var u
     let record: DocumentRecord
 
     private static let dateFormatter: DateFormatter = {
@@ -166,23 +169,23 @@ private struct ResultRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 18 * u) {
             Text(url.pathExtension.uppercased())
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 12 * u, weight: .bold))
                 .foregroundStyle(Theme.coral)
-                .frame(width: 46, height: 58)
-                .background(Theme.coralTint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(width: 46 * u, height: 58 * u)
+                .background(Theme.coralTint, in: RoundedRectangle(cornerRadius: 6 * u, style: .continuous))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 3 * u) {
                 Text(record.title)
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.system(size: 21 * u, weight: .bold))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(subtitle)
-                    .font(.system(size: 16))
+                    .font(.system(size: 16 * u))
                     .foregroundStyle(Theme.inkSoft)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 8 * u)
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([url])
             } label: {
@@ -195,9 +198,9 @@ private struct ResultRow: View {
                 .buttonStyle(BigButtonStyle(height: 54, fontSize: 20))
                 .accessibilityLabel("Apri \(record.title)")
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .frame(height: 84)
+        .padding(.leading, 20 * u)
+        .padding(.trailing, 14 * u)
+        .frame(height: 84 * u)
         .card()
     }
 }

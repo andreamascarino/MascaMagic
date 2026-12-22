@@ -22,7 +22,7 @@ public enum ScanError: Error, Sendable, Hashable, LocalizedError {
         case .timeout: "Lo scanner non ha risposto in tempo."
         case .busy: "Lo scanner è occupato. Riprova tra poco."
         case .cancelled: "Scansione annullata."
-        case .feederEmpty: "Non ci sono fogli nell'alimentatore."
+        case .feederEmpty: "Non ci sono fogli nel vassoio in alto. Mettili lì e riprova, oppure scegli «Vetro»."
         case .paperJam: "Carta inceppata nell'alimentatore."
         case .coverOpen: "Il coperchio dello scanner è aperto."
         case let .unsupportedSetting(detail): "Impostazione non supportata: \(detail)."

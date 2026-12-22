@@ -150,7 +150,8 @@ public struct BrotherScanEngine: ScanEngine {
                         index: page.index,
                         image: .encoded(page.jpeg, .jpeg),
                         resolution: effectiveResolution,
-                        validLineCount: useFeeder ? page.lines : nil
+                        validLineCount: useFeeder ? page.lines : nil,
+                        fromFeeder: useFeeder
                     )
                     emit(.page(scanned))
                     if useFeeder {

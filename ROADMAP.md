@@ -40,11 +40,20 @@ Tavola approvata da Andrea il 15/12/2026.
 - ✅ Cerca tra i documenti salvati dall'app, per nome e per testo contenuto.
 - ⏳ Prova di Andrea sul Mac: resa dei menu delle opzioni, conversioni con documenti veri, riconoscimento del testo.
 
-## Il Cappello, assistente per i dubbi sul Mac 🔄
+## Il Cappello, assistente per i dubbi sul Mac ✅ (0.2.0)
 - ✅ Motore nel pacchetto (richiesta a Claude, fatti del Mac, risposta a passi) con test e server finto.
 - ✅ Schermata «Chiedi al cappello»: personaggio con faccine e mosse, passi uno alla volta, «Guarda il mio schermo», voce, chiave nel Portachiavi.
-- ⏳ Prova dal vero con una chiave e una serie di domande tipiche.
-- ⏳ Secondo passo: bacchetta che indica il punto sullo schermo, dettatura, riordino di file e cartelle con anteprima e annulla.
+- ✅ Provato da Andrea sul suo Mac con una chiave vera, anche a voce (22/12/2026).
+- ⏳ Secondo passo: bacchetta che indica il punto sullo schermo, riordino di file e cartelle con anteprima e annulla.
+
+## Opzioni di scansione semplici ✅ (0.2.0)
+Proposta approvata da Andrea il 21/12/2026.
+- ✅ Tasti «Vetro / Fogli multipli» e «Colore / Bianco e nero»; risoluzione, A4, qualità, pulizia di bordi e livelli automatici e nascosti.
+- ✅ Freccia sulle miniature per girare una pagina; PDF sempre cercabile (riconoscimento del testo sul Mac).
+- ✅ Alimentatore eSCL: fine anticipata, inceppamento a metà e connessione chiusa provati con il server finto.
+- ✅ Fogli storti raddrizzati fino a 15 gradi, A4 intero, avviso di taglio in alto; ritaglio con il mouse e rotazione a mano. Finestra più grande che ricorda misura e posizione.
+- ✅ Opzioni avanzate, versioni numerate, contenuti che crescono con la finestra.
+- ✅ Prova di Andrea sulla Brother (0.2.0-42, 22/12/2026); la HP si potrà provare solo dopo l'installazione.
 
 ## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳
 - Verifica dal vero del motore ImageCaptureCore (USB e driver ICA).

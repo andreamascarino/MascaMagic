@@ -2,32 +2,33 @@ import SwiftUI
 
 /// Schermata Converti: due scelte in alto, poi una zona grande dove trascinare o scegliere il documento.
 struct ConvertView: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
     @State private var isTargeted = false
 
     private var convert: ConvertModel { model.convert }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 18) {
+        VStack(alignment: .leading, spacing: 22 * u) {
+            HStack(spacing: 18 * u) {
                 BackButton { model.screen = .home }
                     .disabled(convert.isWorking)
-                Text("Converti").font(.system(size: 32, weight: .bold))
+                Text("Converti").font(.system(size: 32 * u, weight: .bold))
             }
-            HStack(spacing: 16) {
+            HStack(spacing: 16 * u) {
                 ChoiceButton(title: "Fai diventare PDF", isOn: convert.mode == .toPDF) { convert.mode = .toPDF }
                 ChoiceButton(title: "Da PDF a testo per Word", isOn: convert.mode == .toWord) { convert.mode = .toWord }
             }
             .disabled(convert.isWorking)
             dropZone
             Text(hint)
-                .font(.system(size: 17))
+                .font(.system(size: 17 * u))
                 .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 44)
-        .padding(.vertical, 28)
-        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 44 * u)
+        .padding(.vertical, 28 * u)
+        .frame(maxWidth: 1600 * u, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
         .alert(
             "Conversione non riuscita",
@@ -60,26 +61,26 @@ struct ConvertView: View {
     }
 
     private var dropZone: some View {
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        return VStack(spacing: 16) {
+        let shape = RoundedRectangle(cornerRadius: 26 * u, style: .continuous)
+        return VStack(spacing: 16 * u) {
             switch convert.phase {
             case .idle:
                 zoneIcon(convert.mode == .toPDF ? "doc.badge.arrow.up" : "doc.text")
                 Text(convert.mode == .toPDF ? "Trascina qui il documento" : "Trascina qui il PDF")
-                    .font(.system(size: 30, weight: .bold))
-                Text("oppure").font(.system(size: 18)).foregroundStyle(Theme.inkSoft)
+                    .font(.system(size: 30 * u, weight: .bold))
+                Text("oppure").font(.system(size: 18 * u)).foregroundStyle(Theme.inkSoft)
                 Button(convert.mode == .toPDF ? "Scegli un documento…" : "Scegli un PDF…") { convert.choose() }
                     .buttonStyle(BigButtonStyle(kind: .primary, height: 68, fontSize: 23))
             case let .working(message):
                 ProgressView().controlSize(.large)
-                Text(message).font(.system(size: 24, weight: .semibold))
+                Text(message).font(.system(size: 24 * u, weight: .semibold))
             case let .ready(url):
                 zoneIcon("checkmark")
                 Text("Pronto: \(url.lastPathComponent)")
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.system(size: 26 * u, weight: .bold))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                HStack(spacing: 16) {
+                HStack(spacing: 16 * u) {
                     Button { convert.save(thenMail: false) } label: {
                         BigLabel("Salva", systemImage: "square.and.arrow.down")
                     }
@@ -93,12 +94,12 @@ struct ConvertView: View {
                     .buttonStyle(BigButtonStyle(height: 48, fontSize: 17))
             case let .saved(url):
                 zoneIcon("checkmark")
-                Text("Documento salvato").font(.system(size: 30, weight: .bold))
+                Text("Documento salvato").font(.system(size: 30 * u, weight: .bold))
                 Text("\(url.lastPathComponent)\nnella cartella \(url.deletingLastPathComponent().lastPathComponent)")
-                    .font(.system(size: 18))
+                    .font(.system(size: 18 * u))
                     .foregroundStyle(Theme.inkSoft)
                     .multilineTextAlignment(.center)
-                HStack(spacing: 16) {
+                HStack(spacing: 16 * u) {
                     Button("Converti un altro documento") { convert.reset() }
                         .buttonStyle(BigButtonStyle(kind: .primary, height: 60, fontSize: 20))
                     Button { convert.revealSaved() } label: {
@@ -108,7 +109,7 @@ struct ConvertView: View {
                 }
             }
         }
-        .padding(28)
+        .padding(28 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(shape.fill(isTargeted ? Theme.coralTint : Color.white))
         .overlay(
@@ -126,37 +127,38 @@ struct ConvertView: View {
 
     private func zoneIcon(_ systemImage: String) -> some View {
         Image(systemName: systemImage)
-            .font(.system(size: 36, weight: .regular))
+            .font(.system(size: 36 * u, weight: .regular))
             .foregroundStyle(Theme.coral)
-            .frame(width: 80, height: 80)
-            .background(Theme.coralTint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .frame(width: 80 * u, height: 80 * u)
+            .background(Theme.coralTint, in: RoundedRectangle(cornerRadius: 22 * u, style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
 /// Tasto di scelta a due stati: quello attivo ha bordo corallo e spunta.
 struct ChoiceButton: View {
+    @Environment(\.uiScale) private var u
     let title: String
     let isOn: Bool
     let action: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18 * u, style: .continuous)
         Button(action: action) {
-            HStack(spacing: 12) {
-                Text(title).font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
+            HStack(spacing: 12 * u) {
+                Text(title).font(.system(size: 21 * u, weight: .semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8 * u)
                 if isOn {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .heavy))
+                        .font(.system(size: 15 * u, weight: .heavy))
                         .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 30 * u, height: 30 * u)
                         .background(Theme.coral, in: Circle())
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 22)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .padding(.horizontal, 22 * u)
+            .frame(maxWidth: .infinity, minHeight: 64 * u)
             .background(shape.fill(isOn ? Theme.coralTint : Color.white))
             .overlay(shape.strokeBorder(isOn ? Theme.coral : Theme.lineStrong, lineWidth: isOn ? 3 : 2))
             .contentShape(shape)

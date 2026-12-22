@@ -27,6 +27,30 @@ final class AppModel {
         }
     }
 
+    /// «Opzioni avanzate», ricordate tra un avvio e l'altro.
+    var advanced: AdvancedOptions {
+        didSet {
+            guard advanced != oldValue else { return }
+            preferences.saveAdvancedOptions(advanced)
+            if advanced.corrections != oldValue.corrections {
+                // Vale anche per le pagine già in lista: cambia la loro forma, quindi il testo va riletto.
+                for index in pages.indices {
+                    pages[index].corrections = advanced.corrections
+                    readText(of: pages[index])
+                }
+                refreshAllPreviews()
+            } else if advanced.pureBlack != oldValue.pureBlack, settings.colorMode != .color {
+                refreshAllPreviews()
+            }
+        }
+    }
+
+    /// Opzioni avanzate valide per lo scanner e la sorgente in uso.
+    var usableAdvanced: AdvancedOptions { advanced.adapted(to: capabilities, source: settings.source) }
+
+    /// Tutto ciò che serve per scansionare e salvare: scelte dell'utente, automatismi, opzioni avanzate.
+    private var outputSettings: ScanSettings { settings.applying(usableAdvanced) }
+
     /// Pagine del documento corrente, così come le ha consegnate il motore (Brother: sempre a colori).
     private(set) var pages: [ScannedPage] = []
     /// Anteprime già convertite nel modo colore scelto e ridotte per lo schermo.
@@ -35,6 +59,25 @@ final class AppModel {
     var selectedPageID: ScannedPage.ID?
     /// Pagine con la spunta: sono quelle che finiscono nel file al salvataggio. Le nuove arrivano spuntate.
     private(set) var checkedPageIDs: Set<ScannedPage.ID> = []
+    /// Pagine a cui sembra mancare la stampa in alto: lo scanner non ha letto l'inizio del foglio.
+    private var cutPageIDs: Set<ScannedPage.ID> = []
+    /// Avviso per la riga di stato, per la pagina mostrata in grande.
+    var cutPageWarning: String? {
+        guard let page = pages.first(where: { $0.id == selectedPageID }) ?? pages.last, cutPageIDs.contains(page.id) else { return nil }
+        return page.fromFeeder
+            ? "Pagina \(pageNumber(of: page)) forse tagliata in alto: prova dal vetro"
+            : "Pagina \(pageNumber(of: page)) forse tagliata in alto: sposta un po' il foglio e riprova"
+    }
+    /// Modifica a mano in corso su una pagina: ritaglio o rotazione di pochi gradi.
+    enum PageEdit { case crop, tilt }
+    private(set) var pageEdit: PageEdit?
+    /// Pagina intera come si vede (già girata), su cui si lavora; `nil` finché non è pronta.
+    private(set) var editImage: CGImage?
+    var cropDraft = PageCrop.full
+    var tiltDraft = 0.0
+    private var editPageID: ScannedPage.ID?
+    var isEditing: Bool { pageEdit != nil }
+    private var statusBeforeEdit = ""
     /// Schermata mostrata nella finestra.
     var screen: AppScreen = .home
 
@@ -50,6 +93,9 @@ final class AppModel {
     /// File dell'ultimo «Salva e invia», da mostrare nel Finder se l'email non parte.
     private(set) var lastSentFiles: [URL] = []
     private let mailComposer = MailComposer()
+    /// Lettura del testo delle pagine, avviata appena arrivano: al salvataggio è di solito già pronta.
+    private let textReader = PageTextReader()
+    private var textTasks: [ScannedPage.ID: Task<[RecognizedLine], Never>] = [:]
 
     // MARK: Altre schermate
 
@@ -94,7 +140,8 @@ final class AppModel {
         let library = DocumentLibrary()
         self.library = library
         self.convert = ConvertModel(library: library)
-        self.settings = preferences.loadSettings()
+        self.settings = preferences.loadSettings().automatic
+        self.advanced = preferences.loadAdvancedOptions()
         self.discovery = UnifiedDiscovery(engines: Self.engines(launch: launch, diagnostics: diagnostics))
         if launch.diagnostics {
             Task { await self.setDiagnostics(true) }
@@ -134,8 +181,8 @@ final class AppModel {
 
     var selectedEntry: ScannerEntry? { entries.first { $0.id == selectedEntryID } }
     var isBusy: Bool { isScanning || isSaving }
-    var canScan: Bool { selectedEntry != nil && !isBusy }
-    var canSave: Bool { !checkedPages.isEmpty && !isBusy }
+    var canScan: Bool { selectedEntry != nil && !isBusy && !isEditing }
+    var canSave: Bool { !checkedPages.isEmpty && !isBusy && !isEditing }
     /// Pagine spuntate, nell'ordine del documento.
     var checkedPages: [ScannedPage] { pages.filter { checkedPageIDs.contains($0.id) } }
     var allPagesChecked: Bool { !pages.isEmpty && checkedPageIDs.count == pages.count }
@@ -255,7 +302,8 @@ final class AppModel {
             let caps = try await discovery.capabilities(for: entry).capabilities
             guard selectedEntryID == entry.id else { return }
             capabilities = caps
-            settings = settings.adapted(to: caps)
+            // La risoluzione dipende dalla sorgente e si decide al momento della scansione.
+            settings.source = settings.adapted(to: caps).source
         } catch {
             guard selectedEntryID == entry.id else { return }
             errorMessage = error.localizedDescription
@@ -269,7 +317,11 @@ final class AppModel {
         isScanning = true
         progress = 0
         errorMessage = nil
-        let requested = capabilities.map { settings.adapted(to: $0) } ?? settings
+        var wanted = outputSettings
+        // Il nero puro lo fa l'app dopo le correzioni: allo scanner si chiedono i toni di grigio.
+        if wanted.colorMode == .blackAndWhite { wanted.colorMode = .grayscale }
+        let requested = capabilities.map { wanted.adapted(to: $0) } ?? wanted
+        let corrections = advanced.corrections
         scanTask = Task {
             defer {
                 isScanning = false
@@ -285,8 +337,10 @@ final class AppModel {
                     case let .progress(fraction, message):
                         progress = fraction
                         statusMessage = message
-                    case let .page(page):
+                    case var .page(page):
                         received += 1
+                        page.paperSize = requested.paperSize
+                        page.corrections = corrections
                         add(page)
                     case let .finished(count):
                         statusMessage = count == 1 ? "1 pagina acquisita" : "\(count) pagine acquisite"
@@ -324,6 +378,79 @@ final class AppModel {
         checkedPageIDs.insert(page.id)
         selectedPageID = page.id
         renderPreview(of: page)
+        readText(of: page)
+    }
+
+    private func readText(of page: ScannedPage) {
+        textTasks[page.id]?.cancel()
+        textTasks[page.id] = Task(priority: .utility) { [textReader] in await textReader.lines(of: page) }
+    }
+
+    private func forgetText(of id: ScannedPage.ID) {
+        textTasks.removeValue(forKey: id)?.cancel()
+    }
+
+    // MARK: Ritaglio e rotazione a mano
+
+    /// Mostra la pagina intera da ritagliare o da girare, ripartendo dalle scelte fatte prima.
+    func startEdit(_ edit: PageEdit, on id: ScannedPage.ID) {
+        guard !isBusy, !isEditing, var page = pages.first(where: { $0.id == id }) else { return }
+        pageEdit = edit
+        editPageID = id
+        editImage = nil
+        cropDraft = (page.crop ?? .full).turned(by: page.quarterTurns)
+        tiltDraft = page.manualTilt
+        selectedPageID = id
+        statusBeforeEdit = statusMessage
+        page.crop = nil
+        switch edit {
+        case .crop:
+            statusMessage = "Trascina i quattro angoli, poi premi «Ritaglia qui»"
+        case .tilt:
+            statusMessage = "Trascina il foglio con il mouse finché le righe sono dritte, poi premi «Va bene»"
+            page.manualTilt = 0
+        }
+        let mode = outputSettings.colorMode
+        Task { [page] in
+            let rendered = await Self.render(page, mode: mode)
+            guard editPageID == id, pageEdit == edit else { return }
+            guard let image = rendered?.image else { return cancelEdit() }
+            editImage = image
+        }
+    }
+
+    func cancelEdit() {
+        guard isEditing else { return }
+        pageEdit = nil
+        editPageID = nil
+        editImage = nil
+        statusMessage = statusBeforeEdit
+    }
+
+    func confirmEdit() {
+        guard editImage != nil, let edit = pageEdit, let index = pages.firstIndex(where: { $0.id == editPageID }) else {
+            return cancelEdit()
+        }
+        cancelEdit()
+        var page = pages[index]
+        switch edit {
+        case .crop: page.crop = cropDraft.isFull ? nil : cropDraft.turned(by: -page.quarterTurns)
+        case .tilt: page.manualTilt = ScannedPage.limitedTilt(tiltDraft)
+        }
+        guard !page.looksLike(pages[index]) else { return }
+        pages[index] = page
+        previews[page.id] = nil
+        renderPreview(of: page)
+        readText(of: page)
+    }
+
+    /// Gira una pagina di un quarto in senso orario, nell'anteprima e nel file che si salverà.
+    func rotatePage(_ id: ScannedPage.ID) {
+        guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages[index].quarterTurns = (pages[index].quarterTurns + 1) % 4
+        selectedPageID = id
+        renderPreview(of: pages[index])
+        readText(of: pages[index])
     }
 
     /// Numero da mostrare per una pagina: posizione nel documento, partendo da 1.
@@ -334,6 +461,7 @@ final class AppModel {
     func deletePage(_ id: ScannedPage.ID) {
         guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages.remove(at: index)
+        forgetText(of: id)
         previews[id] = nil
         checkedPageIDs.remove(id)
         if selectedPageID == id {
@@ -349,6 +477,7 @@ final class AppModel {
     /// Nuovo documento: toglie tutte le pagine.
     func clearPages() {
         guard !isBusy else { return }
+        for page in pages { forgetText(of: page.id) }
         pages = []
         previews = [:]
         checkedPageIDs = []
@@ -372,7 +501,10 @@ final class AppModel {
     /// Le pagine senza spunta restano dove sono.
     private func removeSaved(_ ids: Set<ScannedPage.ID>) {
         pages.removeAll { ids.contains($0.id) }
-        for id in ids { previews[id] = nil }
+        for id in ids {
+            previews[id] = nil
+            forgetText(of: id)
+        }
         checkedPageIDs.subtract(ids)
         if let current = selectedPageID, ids.contains(current) { selectedPageID = pages.last?.id }
     }
@@ -380,12 +512,14 @@ final class AppModel {
     // MARK: Anteprime
 
     private func renderPreview(of page: ScannedPage) {
-        let mode = settings.colorMode
+        let mode = outputSettings.colorMode
         let generation = previewGeneration
         Task {
             let rendered = await Self.render(page, mode: mode)
-            guard generation == previewGeneration, pages.contains(where: { $0.id == page.id }) else { return }
+            guard generation == previewGeneration,
+                  pages.contains(where: { $0.looksLike(page) }) else { return }
             previews[page.id] = rendered?.image
+            if rendered?.cutAtTop == true { cutPageIDs.insert(page.id) } else { cutPageIDs.remove(page.id) }
         }
     }
 
@@ -396,8 +530,8 @@ final class AppModel {
 
     /// Fuori dal main actor: decodifica, riduzione e conversione del colore.
     nonisolated private static func render(_ page: ScannedPage, mode: ColorMode) async -> PreviewImage? {
-        guard let image = try? PreviewRenderer.render(page, mode: mode) else { return nil }
-        return PreviewImage(image: image)
+        guard let result = try? PreviewRenderer.render(page, mode: mode) else { return nil }
+        return PreviewImage(image: result.image, cutAtTop: result.cutAtTop)
     }
 
     // MARK: Salvataggio
@@ -421,13 +555,20 @@ final class AppModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let snapshot = checkedPages
-        let current = settings
+        let current = outputSettings
         isSaving = true
         statusMessage = "Salvataggio in corso…"
         Task {
             defer { isSaving = false }
+            var text: [ScannedPage.ID: [RecognizedLine]] = [:]
+            if current.outputFormat == .pdf {
+                for (index, page) in snapshot.enumerated() {
+                    if snapshot.count > 1 { statusMessage = "Salvataggio in corso, pagina \(index + 1) di \(snapshot.count)…" }
+                    text[page.id] = await textTasks[page.id]?.value
+                }
+            }
             do throws(ScanError) {
-                let written = try await Self.export(snapshot, settings: current, to: url)
+                let written = try await Self.export(snapshot, settings: current, text: text, to: url)
                 removeSaved(Set(snapshot.map(\.id)))
                 statusMessage = written.count == 1 ? "Salvato \(written[0].lastPathComponent)" : "Salvati \(written.count) file"
                 logNote("Salvati: " + written.map(\.path).joined(separator: ", "))
@@ -465,10 +606,11 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting(lastSentFiles)
     }
 
-    /// Fuori dal main actor: converte nel modo colore scelto e scrive con `PageExporter`.
-    nonisolated private static func export(_ pages: [ScannedPage], settings: ScanSettings, to url: URL) async throws(ScanError) -> [URL] {
-        let converted = try ColorConversion.convertedPages(pages, to: settings.colorMode)
-        return try PageExporter.write(converted, settings: settings, to: url)
+    /// Fuori dal main actor: ripulisce le pagine, le porta nel modo colore scelto e le scrive con `PageExporter`.
+    nonisolated private static func export(
+        _ pages: [ScannedPage], settings: ScanSettings, text: [ScannedPage.ID: [RecognizedLine]], to url: URL
+    ) async throws(ScanError) -> [URL] {
+        try PageExporter.write(pages, settings: settings, finished: true, text: text, to: url)
     }
 
     private static func fileDate() -> String {
@@ -564,4 +706,5 @@ struct LaunchOptions: Sendable {
 /// `CGImage` è immutabile: si può passare tra contesti di concorrenza.
 struct PreviewImage: @unchecked Sendable {
     let image: CGImage
+    let cutAtTop: Bool
 }

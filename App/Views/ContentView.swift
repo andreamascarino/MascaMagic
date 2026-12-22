@@ -6,7 +6,8 @@ struct ContentView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        Group {
+        GeometryReader { proxy in
+          Group {
             switch model.screen {
             case .home: HomeView(model: model)
             case .scan: ScanView(model: model)
@@ -15,7 +16,9 @@ struct ContentView: View {
             case .assistant: AssistantView(model: model)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .frame(width: proxy.size.width, height: proxy.size.height)
+          .environment(\.uiScale, Theme.scale(for: proxy.size))
+        }
         .background(Theme.ground)
         .foregroundStyle(Theme.ink)
         .tint(Theme.coral)
@@ -42,6 +45,7 @@ struct ContentView: View {
 
 /// Schermata di scansione: anteprima a sinistra, opzioni a destra, tasti in basso.
 struct ScanView: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
 
     var body: some View {
@@ -51,7 +55,8 @@ struct ScanView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Rectangle().fill(Theme.lineStrong).frame(width: 1)
                 SettingsPane(model: model)
-                    .frame(width: 384)
+                    .frame(width: 384 * u)
+                    .disabled(model.isEditing)
             }
             Rectangle().fill(Theme.lineStrong).frame(height: 1)
             BottomBar(model: model)
@@ -62,16 +67,17 @@ struct ScanView: View {
 /// Barra in basso. Sopra, una riga per lo stato e l'avanzamento, di solito quasi vuota;
 /// sotto, i tasti, che restano fermi e della stessa larghezza qualunque cosa succeda.
 struct BottomBar: View {
+    @Environment(\.uiScale) private var u
     @Bindable var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10 * u) {
             statusRow
-                .frame(height: 24)
-            HStack(spacing: 14) {
+                .frame(height: 24 * u)
+            HStack(spacing: 14 * u) {
                 BackButton { model.screen = .home }
-                    .disabled(model.isBusy)
-                Spacer(minLength: 8)
+                    .disabled(model.isBusy || model.isEditing)
+                Spacer(minLength: 8 * u)
                 if model.isScanning {
                     // «Annulla» prende il posto di «Scansiona»: gli altri tasti non si muovono.
                     Button { model.cancelScan() } label: { BigLabel("Annulla", systemImage: "xmark") }
@@ -91,18 +97,18 @@ struct BottomBar: View {
                     .help("Salva le pagine selezionate e apre una nuova email con il file già allegato.")
             }
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 28 * u)
+        .padding(.top, 12 * u)
+        .padding(.bottom, 16 * u)
         .background(Color.white)
     }
 
     /// Stato, avanzamento e avvisi: tutto ciò che cambia mentre si lavora sta qui, non tra i tasti.
     private var statusRow: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 12 * u) {
             if model.isBusy {
                 if let progress = model.progress, model.isScanning {
-                    ProgressView(value: progress).frame(width: 180)
+                    ProgressView(value: progress).frame(width: 180 * u)
                 } else {
                     ProgressView().controlSize(.small)
                 }
@@ -110,7 +116,12 @@ struct BottomBar: View {
             Text(model.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if let summary = model.pagesSummary, !model.isBusy {
+            if let warning = model.cutPageWarning, !model.isBusy {
+                Text("·").accessibilityHidden(true)
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            } else if let summary = model.pagesSummary, !model.isBusy {
                 Text("·").accessibilityHidden(true)
                 Text(summary).lineLimit(1)
             }
@@ -127,13 +138,13 @@ struct BottomBar: View {
             if model.isDemo {
                 Text("Modalità dimostrativa")
                     .font(.caption)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 6 * u)
+                    .padding(.vertical, 2 * u)
                     .background(.yellow.opacity(0.3), in: Capsule())
             }
             Spacer(minLength: 0)
         }
-        .font(.system(size: 16))
+        .font(.system(size: 16 * u))
         .foregroundStyle(Theme.inkSoft)
     }
 }

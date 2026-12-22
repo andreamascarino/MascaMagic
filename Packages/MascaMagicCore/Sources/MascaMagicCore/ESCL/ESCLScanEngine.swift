@@ -278,6 +278,7 @@ public struct ESCLScanEngine: ScanEngine {
         let feeder = request.source == .feeder
         var pageCount = 0
         var notReady = 0
+        var earlyEnds = 0
         while true {
             if Task.isCancelled { throw .cancelled }
             if notReady == 0 {
@@ -289,15 +290,26 @@ public struct ESCLScanEngine: ScanEngine {
             } catch {
                 if error == .cancelled || Task.isCancelled { throw .cancelled }
                 await log?.note("eSCL: errore su NextDocument dopo \(pageCount) pagine — \(error.localizedDescription)")
-                if pageCount > 0 || feeder, let adfError = await adfFailure(client: client, log: log) {
-                    throw adfError
+                if feeder, pageCount > 0 {
+                    // Qualche firmware chiude la connessione dopo l'ultimo foglio invece di rispondere 404.
+                    let status = try? await client.status()
+                    if let status, Self.jobIsComplete(status, jobPath: jobPath, pageCount: pageCount) {
+                        await log?.note("eSCL: il lavoro risulta completo con \(pageCount) pagine, considero finita la scansione")
+                        emit(.progress(fraction: 1, message: "Completato"))
+                        return pageCount
+                    }
+                    // «Vuoto» qui non spiega l'errore: i fogli sono già passati e l'ultimo può mancare.
+                    if let failure = status?.adfState?.failureError, failure != .feederEmpty { throw failure }
+                    throw error
                 }
+                if feeder, let adfError = await adfFailure(client: client, log: log) { throw adfError }
                 throw error
             }
             switch result {
             case let .page(data, type):
                 notReady = 0
-                let page = ScannedPage(index: pageCount, image: .encoded(data, type), resolution: request.resolution)
+                earlyEnds = 0
+                let page = ScannedPage(index: pageCount, image: .encoded(data, type), resolution: request.resolution, fromFeeder: feeder)
                 pageCount += 1
                 emit(.page(page))
                 if !feeder {
@@ -325,10 +337,31 @@ public struct ESCLScanEngine: ScanEngine {
                     if feeder, let adfError = await adfFailure(client: client, log: log) { throw adfError }
                     throw .protocolViolation("lo scanner non ha inviato pagine")
                 }
+                if feeder, let state = try? await client.status() {
+                    // Inceppamento o coperchio aperto a metà: le pagine arrivate restano, ma l'utente deve saperlo.
+                    if let failure = state.adfState?.failureError, failure != .feederEmpty { throw failure }
+                    // 404 troppo presto, con i fogli ancora in viaggio: si richiede la pagina qualche volta.
+                    if status == 404, state.state == .processing, state.adfState == .loaded || state.adfState == .processing,
+                       !Self.jobIsComplete(state, jobPath: jobPath, pageCount: pageCount), earlyEnds < 3 {
+                        earlyEnds += 1
+                        await log?.note("eSCL: l'alimentatore sta ancora lavorando, richiedo la pagina (\(earlyEnds) di 3)")
+                        try await pause(policy.nextDocumentDelay)
+                        continue
+                    }
+                }
                 emit(.progress(fraction: 1, message: "Completato"))
                 return pageCount
             }
         }
+    }
+
+    /// Vero se lo scanner dichiara concluso questo lavoro e le pagine consegnate sono tutte quelle ricevute.
+    private static func jobIsComplete(_ status: ESCLStatus, jobPath: String, pageCount: Int) -> Bool {
+        guard let id = jobPath.split(separator: "/").last,
+              let job = status.jobs.first(where: { $0.jobURI?.hasSuffix(id) == true || $0.jobUUID?.hasSuffix(id) == true }) else {
+            return false
+        }
+        return job.jobState?.caseInsensitiveCompare("Completed") == .orderedSame && job.imagesCompleted == pageCount
     }
 
     /// Rilegge lo stato per spiegare un'interruzione: alimentatore vuoto, inceppato o aperto.

@@ -8,6 +8,7 @@ public struct ScanPreferences: @unchecked Sendable {
 
     static let settingsKey = "impostazioniScansione"
     static let lastScannerKey = "ultimoScanner"
+    static let advancedKey = "opzioniAvanzate"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -36,6 +37,15 @@ public struct ScanPreferences: @unchecked Sendable {
         defaults.set(data, forKey: Self.settingsKey)
     }
 
+    public func loadAdvancedOptions() -> AdvancedOptions {
+        defaults.data(forKey: Self.advancedKey).flatMap { try? JSONDecoder().decode(AdvancedOptions.self, from: $0) } ?? .normal
+    }
+
+    public func saveAdvancedOptions(_ options: AdvancedOptions) {
+        guard let data = try? JSONEncoder().encode(options) else { return }
+        defaults.set(data, forKey: Self.advancedKey)
+    }
+
     /// Chiave fisica (`physicalKey`) dell'ultimo scanner scelto.
     public var lastScannerKey: String? {
         get {
@@ -54,6 +64,7 @@ public struct ScanPreferences: @unchecked Sendable {
     /// Cancella tutto ciò che è stato ricordato.
     public func reset() {
         defaults.removeObject(forKey: Self.settingsKey)
+        defaults.removeObject(forKey: Self.advancedKey)
         defaults.removeObject(forKey: Self.lastScannerKey)
     }
 }

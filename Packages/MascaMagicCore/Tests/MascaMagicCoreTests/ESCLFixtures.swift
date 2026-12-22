@@ -360,6 +360,19 @@ enum ESCLFixtures {
     static let adfMultipick = status(adf: "ScannerAdfMultipickDetected")
     static let withJobs = status(state: "Processing", adf: "ScannerAdfProcessing", jobs: completedJob)
 
+    static let adfWorking = status(state: "Processing", adf: "ScannerAdfProcessing")
+
+    /// Primo lavoro concluso con `images` pagine, alimentatore ormai vuoto.
+    static func finishedJob(images: Int) -> String {
+        status(adf: "ScannerAdfEmpty", jobs: """
+        <scan:JobInfo>
+        \t<pwg:JobUri>/eSCL/ScanJobs/7f1e2d3c-0001-1000-8000-00110a1b2c3d</pwg:JobUri>
+        \t<pwg:ImagesCompleted>\(images)</pwg:ImagesCompleted>
+        \t<pwg:JobState>Completed</pwg:JobState>
+        </scan:JobInfo>
+        """)
+    }
+
     // MARK: Immagini finte
 
     /// JPEG finto: marcatore SOI e qualche byte; basta al riconoscimento dai byte iniziali.
