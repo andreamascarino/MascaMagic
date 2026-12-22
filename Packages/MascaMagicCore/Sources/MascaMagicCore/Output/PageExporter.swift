@@ -39,7 +39,7 @@ public enum PageExporter {
         let source = maxDimension.flatMap { PageCleanup.downscaled(full, to: $0) } ?? full
         let resolution = Double(page.resolution) * Double(source.width) / Double(max(full.width, 1))
         let cleaned = PageCleanup.cleaned(
-            source, correction: PageCleanup.analyze(full), resolution: resolution, fromFeeder: page.fromFeeder
+            source, correction: PageCleanup.analyze(full, tilt: page.manualTilt), resolution: resolution, fromFeeder: page.fromFeeder
         )
         let kept = page.crop.flatMap { PageCleanup.cropped(cleaned.image, to: $0) } ?? cleaned.image
         guard let turned = PageCleanup.rotated(kept, quarterTurns: page.quarterTurns) else {

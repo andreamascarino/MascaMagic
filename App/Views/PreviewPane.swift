@@ -11,11 +11,14 @@ struct PreviewPane: View {
             if model.pages.isEmpty {
                 emptyState
             } else {
-                cropBar
+                editBar
                 Group {
-                    if model.isCropping {
-                        if let image = model.cropImage {
-                            CropEditor(image: image, crop: $model.cropDraft)
+                    if let edit = model.pageEdit {
+                        if let image = model.editImage {
+                            switch edit {
+                            case .crop: CropEditor(image: image, crop: $model.cropDraft)
+                            case .tilt: TiltEditor(image: image, tilt: $model.tiltDraft)
+                            }
                         } else {
                             ProgressView()
                         }
@@ -29,7 +32,7 @@ struct PreviewPane: View {
                 .padding(.bottom, 24)
                 Rectangle().fill(Theme.lineStrong).frame(height: 1)
                 thumbnails
-                    .disabled(model.isCropping)
+                    .disabled(model.isEditing)
             }
         }
         .background(Theme.panel)
@@ -69,29 +72,52 @@ struct PreviewPane: View {
         model.pages.first { $0.id == model.selectedPageID } ?? model.pages.last
     }
 
-    /// Tasti del ritaglio sopra la pagina, sempre alla stessa altezza.
-    private var cropBar: some View {
+    /// Tasti per ritagliare e girare a mano, sopra la pagina e sempre alla stessa altezza.
+    private var editBar: some View {
         HStack(spacing: 14) {
-            if model.isCropping {
-                Button("Annulla") { model.cancelCrop() }
+            if let edit = model.pageEdit {
+                Button("Annulla") { model.cancelEdit() }
                     .buttonStyle(BigButtonStyle())
                     .keyboardShortcut(.cancelAction)
-                Button("Tutta la pagina") { model.cropDraft = .full }
-                    .buttonStyle(BigButtonStyle())
-                Button { model.confirmCrop() } label: { BigLabel("Ritaglia qui", systemImage: "checkmark") }
-                    .buttonStyle(BigButtonStyle(kind: .primary))
-                    .disabled(model.cropImage == nil)
+                switch edit {
+                case .crop:
+                    Button("Tutta la pagina") { model.cropDraft = .full }
+                        .buttonStyle(BigButtonStyle())
+                case .tilt:
+                    tiltButton("rotate.left", by: -0.5, help: "Gira un poco a sinistra")
+                    Slider(value: $model.tiltDraft, in: -ScannedPage.maxManualTilt...ScannedPage.maxManualTilt)
+                        .controlSize(.large)
+                        .frame(minWidth: 80, maxWidth: 240)
+                        .accessibilityLabel("Rotazione del foglio")
+                    tiltButton("rotate.right", by: 0.5, help: "Gira un poco a destra")
+                }
+                Button { model.confirmEdit() } label: {
+                    BigLabel(edit == .crop ? "Ritaglia qui" : "Va bene", systemImage: "checkmark")
+                }
+                .buttonStyle(BigButtonStyle(kind: .primary))
+                .disabled(model.editImage == nil)
             } else if let page = currentPage {
-                Button { model.startCrop(page.id) } label: {
+                Button { model.startEdit(.crop, on: page.id) } label: {
                     BigLabel(page.crop == nil ? "Ritaglia" : "Cambia il ritaglio", systemImage: "crop")
                 }
-                .buttonStyle(BigButtonStyle())
-                .disabled(model.isBusy)
+                .buttonStyle(BigButtonStyle(minWidth: 250))
                 .help("Scegli con il mouse quale parte della pagina tenere.")
+                Button { model.startEdit(.tilt, on: page.id) } label: { BigLabel("Ruota", systemImage: "rotate.right") }
+                    .buttonStyle(BigButtonStyle(minWidth: 150))
+                    .help("Gira il foglio a mano di pochi gradi, per metterlo dritto.")
             }
         }
+        .disabled(model.isBusy)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .center)
+        .padding(.horizontal, 20)
         .padding(.top, 16)
+    }
+
+    private func tiltButton(_ systemImage: String, by degrees: Double, help: String) -> some View {
+        Button { model.tiltDraft = ScannedPage.limitedTilt(model.tiltDraft + degrees) } label: { Image(systemName: systemImage) }
+            .buttonStyle(BigButtonStyle())
+            .help(help)
+            .accessibilityLabel(help)
     }
 
     @ViewBuilder private var mainImage: some View {

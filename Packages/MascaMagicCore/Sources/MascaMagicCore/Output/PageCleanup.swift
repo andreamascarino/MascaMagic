@@ -56,7 +56,8 @@ public enum PageCleanup {
     ///
     /// Prudente per scelta: i livelli si toccano solo se si riconosce la carta (un tono chiaro che copre
     /// almeno un terzo della pagina), così le fotografie restano come sono.
-    public static func analyze(gray: [UInt8], width: Int, height: Int, bytesPerRow: Int? = nil) -> PageCorrection {
+    /// `tilt`: gradi in senso orario che l'utente aggiunge a mano; si tolgono dall'inclinazione da correggere.
+    public static func analyze(gray: [UInt8], width: Int, height: Int, bytesPerRow: Int? = nil, tilt: Double = 0) -> PageCorrection {
         let stride = bytesPerRow ?? width
         guard width >= 20, height >= 20, stride >= width, gray.count >= stride * (height - 1) + width else { return .none }
 
@@ -100,6 +101,7 @@ public enum PageCleanup {
             skew: white == 255 ? 0 : skew(gray: gray, width: width, height: height, stride: stride),
             cutAtTop: top == 0 && touchesTop(gray: gray, width: width, stride: stride, white: white)
         )
+        correction.skew -= tilt
         if correction.skew != 0 {
             (correction.shiftX, correction.shiftY) = shift(
                 gray: gray, columns: left..<(width - right), rows: top..<(height - bottom), stride: stride,
@@ -307,7 +309,7 @@ extension PageCleanup {
         return context.makeImage()
     }
 
-    static func analyze(_ image: CGImage) -> PageCorrection {
+    static func analyze(_ image: CGImage, tilt: Double = 0) -> PageCorrection {
         let scale = min(1, Double(analysisSize) / Double(max(image.width, image.height, 1)))
         let width = max(1, Int(Double(image.width) * scale)), height = max(1, Int(Double(image.height) * scale))
         guard let context = CGContext(
@@ -319,7 +321,7 @@ extension PageCleanup {
         guard let base = context.data else { return .none }
         let count = context.bytesPerRow * height
         let pixels = Array(UnsafeBufferPointer(start: base.bindMemory(to: UInt8.self, capacity: count), count: count))
-        return analyze(gray: pixels, width: width, height: height, bytesPerRow: context.bytesPerRow)
+        return analyze(gray: pixels, width: width, height: height, bytesPerRow: context.bytesPerRow, tilt: tilt)
     }
 
     private static func applyLevels(_ table: [UInt8], to image: CGImage) -> CGImage? {

@@ -74,6 +74,20 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     public var fromFeeder: Bool
     /// Riquadro da tenere scelto dall'utente, sulla pagina raddrizzata e non ancora girata; `nil` = tutta.
     public var crop: PageCrop?
+    /// Gradi in senso orario aggiunti a mano, oltre al raddrizzamento automatico.
+    public var manualTilt: Double = 0
+
+    public static let maxManualTilt = 30.0
+
+    /// Tiene i gradi nei limiti e aggancia lo zero, così è facile tornare com'era.
+    public static func limitedTilt(_ degrees: Double) -> Double {
+        abs(degrees) < 0.1 ? 0 : min(max(degrees, -maxManualTilt), maxManualTilt)
+    }
+
+    /// Vero se le due versioni della pagina si vedono uguali (stesso giro, stesso ritaglio).
+    public func looksLike(_ other: ScannedPage) -> Bool {
+        id == other.id && quarterTurns == other.quarterTurns && crop == other.crop && manualTilt == other.manualTilt
+    }
 
     public init(
         id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil,

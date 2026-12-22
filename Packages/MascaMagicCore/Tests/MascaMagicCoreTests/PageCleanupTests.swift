@@ -90,6 +90,17 @@ struct PageCleanupTests {
         #expect(correction.shiftY < 0.15)
     }
 
+    @Test("rotazione a mano: si somma a quella automatica, vale anche senza carta riconosciuta")
+    func aMano() {
+        let page = text(tilted: 4)
+        let automatic = PageCleanup.analyze(gray: page, width: 500, height: 700).skew
+        #expect(abs(PageCleanup.analyze(gray: page, width: 500, height: 700, tilt: 1.5).skew - (automatic - 1.5)) < 1e-9)
+        let dark = [UInt8](repeating: 100, count: 350_000)
+        #expect(PageCleanup.analyze(gray: dark, width: 500, height: 700, tilt: -20).skew == 20)
+        #expect(ScannedPage.limitedTilt(0.05) == 0)
+        #expect(ScannedPage.limitedTilt(-90) == -ScannedPage.maxManualTilt)
+    }
+
     @Test("rumore e pagina vuota: nessuna rotazione")
     func nessunaInclinazione() {
         var seed: UInt64 = 7

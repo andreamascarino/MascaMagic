@@ -80,6 +80,21 @@ struct PageExporterTests {
         #expect(!correction.cropsEdges)
     }
 
+    @Test("rotazione a mano: gradi positivi girano in senso orario")
+    func manualTilt() throws {
+        // Riga nera orizzontale al centro: girata in senso orario, a destra scende.
+        var pixels = Data(repeating: 255, count: 400 * 400)
+        for y in 196..<204 { for x in 60..<340 { pixels[y * 400 + x] = 0 } }
+        let raw = try RawImage(width: 400, height: 400, layout: .gray8, pixels: pixels)
+        var page = ScannedPage(index: 0, image: .raw(raw), resolution: 100)
+        page.manualTilt = 10
+        let gray = try ColorConversion.grayPixels(of: PageExporter.finishedImage(from: page, mode: .grayscale))
+        func value(_ x: Int, _ y: Int) -> UInt8 { gray.pixels[y * gray.bytesPerRow + x] }
+        #expect(value(300, 218) < 80)
+        #expect(value(100, 182) < 80)
+        #expect(value(300, 182) > 200)
+    }
+
     @Test("ritaglio dell'utente: resta solo il riquadro, poi si gira")
     func userCrop() throws {
         let raw = try RawImage(width: 400, height: 200, layout: .gray8, pixels: Data(repeating: 255, count: 80_000))

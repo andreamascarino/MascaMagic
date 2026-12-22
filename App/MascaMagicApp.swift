@@ -12,9 +12,10 @@ struct MascaMagicApp: App {
             ContentView(model: model)
                 .frame(minWidth: 1000, minHeight: 700)
                 .preferredColorScheme(.light)
+                .background(WindowKeeper())
                 .task { model.start() }
         }
-        .defaultSize(width: 1180, height: 800)
+        .defaultSize(width: 1440, height: 960)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Nuovo documento") { model.clearPages() }
