@@ -110,7 +110,8 @@ struct ColorConversionTests {
     @Test("PDF multipagina da pagine convertite")
     func pdfFromConvertedPages() throws {
         let pages = try ColorConversion.convertedPages([try colorPage(), try colorPage()], to: .blackAndWhite)
-        let document = try PageExporter.pdfDocument(for: pages, quality: 0.8)
+        let data = try PageExporter.pdfData(for: pages, quality: 0.8, text: [:]) { try PageExporter.cgImage(from: $0) }
+        let document = try #require(PDFDocument(data: data))
         #expect(document.pageCount == 2)
     }
 }

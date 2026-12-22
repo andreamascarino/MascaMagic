@@ -88,7 +88,7 @@ public enum PageExporter {
     /// PDF con una pagina per scansione, alle dimensioni fisiche reali. Il testo riconosciuto finisce
     /// sotto l'immagine, invisibile: il PDF si può cercare, selezionare e copiare.
     /// Le pagine si elaborano una alla volta, così molti fogli non riempiono la memoria.
-    private static func pdfData(
+    static func pdfData(
         for pages: [ScannedPage], quality: Double, text: [ScannedPage.ID: [RecognizedLine]],
         image: (ScannedPage) throws -> CGImage
     ) throws -> Data {
