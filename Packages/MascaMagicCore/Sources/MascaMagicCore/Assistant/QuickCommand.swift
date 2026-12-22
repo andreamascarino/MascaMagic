@@ -23,6 +23,9 @@ public enum QuickCommand {
         if let tasto = tasti[frase] ?? tasti[senza(prefissi: ["premi", "fai"], frase)] {
             return fatto("Fatto!", .pressKey(tasto))
         }
+        if let tasto = sullaFinestra(parole) {
+            return fatto("Fatto!", .pressKey(tasto))
+        }
         if parole.first == "apri" || parole.first == "aprimi" || parole.first == "apre" {
             return apri(Array(parole.dropFirst()), apps: apps)
         }
@@ -143,11 +146,31 @@ public enum QuickCommand {
         "copia": .copia, "incolla": .incolla, "taglia": .taglia,
         "seleziona tutto": .selezionatutto, "salva": .salva,
         "tab": .tab, "esc": .esc, "spazio": .spazio,
-        "chiudi la finestra": .chiudifinestra, "chiudi finestra": .chiudifinestra,
-        "chiudi questa finestra": .chiudifinestra, "chiudi la finestra aperta": .chiudifinestra,
         "chiudi la scheda": .chiudischeda, "chiudi questa scheda": .chiudischeda,
         "riduci la finestra": .riducifinestra, "riduci a icona": .riducifinestra, "abbassa la finestra": .riducifinestra,
         "torna indietro di un passo": .annulla, "annulla l' ultima cosa": .annulla,
+    ]
+
+    /// Tanti modi di dire la stessa cosa: «chiudi la finestra», «premi il tasto rosso», «il tasto
+    /// rosso chiudi», «chiudi questa», «il pallino giallo». Vale solo se non c'è altro nella frase:
+    /// «chiudi la finestra di Safari» o «non chiudere» vanno al modello.
+    private static func sullaFinestra(_ parole: [String]) -> AssistantKey? {
+        guard parole.allSatisfy({ paroleFinestra.contains($0) }) else { return nil }
+        let dette = Set(parole)
+        let tasto = !dette.isDisjoint(with: ["tasto", "pulsante", "bottone", "pallino"])
+        if tasto, dette.contains("giallo"), !dette.contains("rosso") { return .riducifinestra }
+        if tasto, dette.contains("rosso"), !dette.contains("giallo") { return .chiudifinestra }
+        let chiudi = !dette.isDisjoint(with: ["chiudi", "chiudere", "chiudimi", "chiudila"])
+        if chiudi, !dette.isDisjoint(with: ["finestra", "questa", "quella", "chiudila"]), dette.isDisjoint(with: ["rosso", "giallo"]) {
+            return .chiudifinestra
+        }
+        return nil
+    }
+
+    private static let paroleFinestra: Set<String> = [
+        "chiudi", "chiudere", "chiudimi", "chiudila", "premi", "premere", "clicca", "cliccare", "schiaccia", "usa", "puoi",
+        "il", "la", "sul", "su", "col", "con", "in", "alto", "a", "sinistra", "e", "finestra", "aperta", "davanti",
+        "questa", "quella", "tasto", "pulsante", "bottone", "pallino", "rosso", "giallo",
     ]
 
     /// Parole che dopo «scrivi» indicano una richiesta da comporre, non un testo da battere.

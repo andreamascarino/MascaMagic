@@ -613,7 +613,14 @@ final class AssistantModel {
                     explainHandsPermission()
                     return false
                 }
-                if !HatHands.otherAppIsFront { await HatHands.waitForOtherApp(seconds: 2) }
+                if !HatHands.otherAppIsFront {
+                    // «Chiudi la finestra» detto da qui vale per l'app dietro, mai per MascaMagic.
+                    if case let .pressKey(key) = action, key.actsOnWindow {
+                        _ = await HatHands.bringAppBehindToFront()
+                    } else {
+                        await HatHands.waitForOtherApp(seconds: 2)
+                    }
+                }
                 guard HatHands.otherAppIsFront else {
                     show(.dubbio)
                     say = "Dimmi prima in quale app devo lavorare, per esempio «apri Mail»."

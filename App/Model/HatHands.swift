@@ -36,6 +36,27 @@ enum HatHands {
         return front.processIdentifier != ProcessInfo.processInfo.processIdentifier
     }
 
+    /// Porta davanti l'app la cui finestra sta subito dietro MascaMagic: è quella su cui la
+    /// persona stava lavorando. L'ordine delle finestre si legge senza permessi. Falso se non c'è.
+    static func bringAppBehindToFront() async -> Bool {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for info in list {
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != own,
+                  let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  (bounds["Width"] as? Double ?? 0) > 100, (bounds["Height"] as? Double ?? 0) > 60,
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else { continue }
+            NSApp.yieldActivation(to: app)
+            _ = app.activate(options: [])
+            await waitForOtherApp(seconds: 2)
+            // Un attimo perché la finestra diventi quella in uso.
+            try? await Task.sleep(for: .milliseconds(200))
+            return NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+        return false
+    }
+
     /// Aspetta che un'altra app venga davanti, al massimo `seconds`.
     static func waitForOtherApp(seconds: Double) async {
         let giri = Int(seconds / 0.1)

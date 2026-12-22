@@ -53,6 +53,13 @@ struct QuickCommandTests {
     @Test func chiudeLaFinestraSenzaIlModello() {
         #expect(azioni("Chiudi la finestra") == [.pressKey(.chiudifinestra)])
         #expect(azioni("chiudi questa finestra per favore") == [.pressKey(.chiudifinestra)])
+        for t in ["Il tasto rosso chiudi", "premi il tasto rosso", "clicca sul pallino rosso in alto a sinistra", "chiudi questa", "chiudila", "puoi chiudere la finestra?"] {
+            #expect(azioni(t) == [.pressKey(.chiudifinestra)], "\(t)")
+        }
+        #expect(azioni("premi il tasto giallo") == [.pressKey(.riducifinestra)])
+        for t in ["non chiudere la finestra", "chiudi", "chiudi Mail", "il tasto", "premi la finestra", "premi il tasto rosso di Mail"] {
+            #expect(azioni(t) == nil, "\(t)")
+        }
         #expect(azioni("chiudi la scheda") == [.pressKey(.chiudischeda)])
         #expect(azioni("chiudi la finestra di Safari") == nil)
         #expect(!QuickCommand.isGoodbye("chiudi la finestra"))
