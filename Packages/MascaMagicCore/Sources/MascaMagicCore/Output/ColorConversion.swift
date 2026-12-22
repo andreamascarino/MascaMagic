@@ -41,17 +41,14 @@ public enum ColorConversion {
     static func oneBit(_ image: CGImage) throws(ScanError) -> CGImage {
         let gray = try grayPixels(of: image)
         let rowBytes = (gray.width + 7) / 8
-        var bits = Data(count: rowBytes * gray.height)
-        gray.pixels.withUnsafeBytes { source in
-            bits.withUnsafeMutableBytes { target in
-                for y in 0..<gray.height {
-                    for x in 0..<gray.width where source[y * gray.bytesPerRow + x] >= blackAndWhiteThreshold {
-                        target[y * rowBytes + x / 8] |= UInt8(0x80 >> (x % 8))
-                    }
-                }
+        let source = [UInt8](gray.pixels)
+        var bits = [UInt8](repeating: 0, count: rowBytes * gray.height)
+        for y in 0..<gray.height {
+            for x in 0..<gray.width where source[y * gray.bytesPerRow + x] >= blackAndWhiteThreshold {
+                bits[y * rowBytes + x / 8] |= UInt8(0x80 >> (x % 8))
             }
         }
-        guard let provider = CGDataProvider(data: bits as CFData),
+        guard let provider = CGDataProvider(data: Data(bits) as CFData),
               let result = CGImage(
                   width: gray.width, height: gray.height, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: rowBytes,
                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),

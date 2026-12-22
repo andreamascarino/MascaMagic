@@ -272,7 +272,7 @@ extension PageCleanup {
         let skew = correction.skew
         let sheet = paper.map {
             canvas(width: image.width, height: image.height, resolution: resolution, fromFeeder: fromFeeder, paper: $0)
-        } ?? (image.width, image.height, 0)
+        } ?? (width: image.width, height: image.height, top: 0)
         guard skew != 0 || sheet.width != image.width || sheet.height != image.height else { return image }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
