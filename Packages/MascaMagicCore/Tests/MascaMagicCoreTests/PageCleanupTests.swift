@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import MascaMagicCore
 
@@ -45,6 +46,60 @@ struct PageCleanupTests {
         #expect(blank.black == 0)
         #expect(!blank.cropsEdges)
         #expect(PageCleanup.analyze(gray: [1, 2], width: 100, height: 140) == .none)
+    }
+
+    /// Pagina 500 × 700 con righe di «parole» inclinate di `degrees` in senso orario.
+    private func text(tilted degrees: Double, sideways: Bool = false) -> [UInt8] {
+        let slope = tan(degrees * .pi / 180)
+        var gray = [UInt8](repeating: 240, count: 500 * 700)
+        for y in 0..<700 {
+            for x in 0..<500 {
+                // Coordinate sul foglio dritto.
+                let u = Double(x) + Double(y) * slope, v = Double(y) - Double(x) * slope
+                let (along, across) = sideways ? (v, u) : (u, v)
+                guard along > 60, along < 440, across > 60, across < 440 else { continue }
+                if across.truncatingRemainder(dividingBy: 20) < 8, along.truncatingRemainder(dividingBy: 47) < 36 { gray[y * 500 + x] = 30 }
+            }
+        }
+        return gray
+    }
+
+    @Test("foglio storto: inclinazione misurata col segno giusto, dritto e di traverso compresi", arguments: [-3.2, -1.0, 0, 1.1, 4.0])
+    func inclinazione(gradi: Double) {
+        for sideways in [false, true] {
+            let found = PageCleanup.analyze(gray: text(tilted: gradi, sideways: sideways), width: 500, height: 700).skew
+            #expect(abs(found - gradi) <= 0.25, "di traverso: \(sideways), trovato \(found)")
+        }
+    }
+
+    @Test("rumore e pagina vuota: nessuna rotazione")
+    func nessunaInclinazione() {
+        var seed: UInt64 = 7
+        let noise = (0..<350_000).map { _ -> UInt8 in
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return UInt8(truncatingIfNeeded: seed >> 40)
+        }
+        #expect(PageCleanup.skew(gray: noise, width: 500, height: 700, stride: 500) == 0)
+        #expect(PageCleanup.analyze(gray: [UInt8](repeating: 230, count: 350_000), width: 500, height: 700).skew == 0)
+    }
+
+    @Test("stampa che tocca il bordo alto: segnalata; polvere e pagina normale no")
+    func taglioInAlto() {
+        var gray = text(tilted: 0)
+        #expect(!PageCleanup.analyze(gray: gray, width: 500, height: 700).cutAtTop)
+        for y in 0..<3 { gray[y * 500 + 200] = 20 }
+        #expect(!PageCleanup.analyze(gray: gray, width: 500, height: 700).cutAtTop)
+        for y in 0..<5 { for x in 30..<60 where x % 3 != 0 { gray[y * 500 + x] = 30 } }
+        #expect(PageCleanup.analyze(gray: gray, width: 500, height: 700).cutAtTop)
+    }
+
+    @Test("foglio finale: A4 intero se mancano pochi millimetri, sopra dal vassoio e sotto dal vetro")
+    func foglioFinale() {
+        let feeder = PageCleanup.canvas(width: 1648, height: 2270, resolution: 200, fromFeeder: true)
+        #expect(feeder == (1654, 2339, 69))
+        #expect(PageCleanup.canvas(width: 2480, height: 3437, resolution: 300, fromFeeder: false) == (2480, 3508, 0))
+        // Uno scontrino resta com'è.
+        #expect(PageCleanup.canvas(width: 600, height: 1500, resolution: 200, fromFeeder: true) == (600, 1500, 0))
     }
 
     @Test("impostazioni automatiche: restano sorgente, colore e formato")

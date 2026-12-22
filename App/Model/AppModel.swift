@@ -35,6 +35,15 @@ final class AppModel {
     var selectedPageID: ScannedPage.ID?
     /// Pagine con la spunta: sono quelle che finiscono nel file al salvataggio. Le nuove arrivano spuntate.
     private(set) var checkedPageIDs: Set<ScannedPage.ID> = []
+    /// Pagine a cui sembra mancare la stampa in alto: lo scanner non ha letto l'inizio del foglio.
+    private var cutPageIDs: Set<ScannedPage.ID> = []
+    /// Avviso per la riga di stato, per la pagina mostrata in grande.
+    var cutPageWarning: String? {
+        guard let page = pages.first(where: { $0.id == selectedPageID }) ?? pages.last, cutPageIDs.contains(page.id) else { return nil }
+        return page.fromFeeder
+            ? "Pagina \(pageNumber(of: page)) forse tagliata in alto: prova dal vetro"
+            : "Pagina \(pageNumber(of: page)) forse tagliata in alto: sposta un po' il foglio e riprova"
+    }
     /// Schermata mostrata nella finestra.
     var screen: AppScreen = .home
 
@@ -415,6 +424,7 @@ final class AppModel {
             guard generation == previewGeneration,
                   pages.contains(where: { $0.id == page.id && $0.quarterTurns == page.quarterTurns }) else { return }
             previews[page.id] = rendered?.image
+            if rendered?.cutAtTop == true { cutPageIDs.insert(page.id) } else { cutPageIDs.remove(page.id) }
         }
     }
 
@@ -425,8 +435,8 @@ final class AppModel {
 
     /// Fuori dal main actor: decodifica, riduzione e conversione del colore.
     nonisolated private static func render(_ page: ScannedPage, mode: ColorMode) async -> PreviewImage? {
-        guard let image = try? PreviewRenderer.render(page, mode: mode) else { return nil }
-        return PreviewImage(image: image)
+        guard let result = try? PreviewRenderer.render(page, mode: mode) else { return nil }
+        return PreviewImage(image: result.image, cutAtTop: result.cutAtTop)
     }
 
     // MARK: Salvataggio
@@ -601,4 +611,5 @@ struct LaunchOptions: Sendable {
 /// `CGImage` è immutabile: si può passare tra contesti di concorrenza.
 struct PreviewImage: @unchecked Sendable {
     let image: CGImage
+    let cutAtTop: Bool
 }

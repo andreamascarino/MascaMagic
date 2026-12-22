@@ -23,9 +23,26 @@ public enum PageExporter {
         return rotated
     }
 
-    /// Pagina come la vede l'utente: girata, ripulita (bordi scuri e livelli) e nel modo colore scelto.
+    /// Pagina come la vede l'utente: ripulita, raddrizzata, girata come ha chiesto e nel modo colore scelto.
     public static func finishedImage(from page: ScannedPage, mode: ColorMode) throws(ScanError) -> CGImage {
-        try ColorConversion.convert(PageCleanup.cleaned(try cgImage(from: page)), to: mode)
+        try finishedPage(from: page, mode: mode).image
+    }
+
+    /// Come `finishedImage`, anche in formato ridotto per lo schermo (`maxDimension`, lato lungo in pixel).
+    /// La pulizia lavora sul foglio com'è uscito dallo scanner, quindi prima del giro chiesto dall'utente.
+    public static func finishedPage(
+        from page: ScannedPage, mode: ColorMode, maxDimension: Int? = nil
+    ) throws(ScanError) -> (image: CGImage, cutAtTop: Bool) {
+        var straight = page
+        straight.quarterTurns = 0
+        let full = try cgImage(from: straight)
+        let source = maxDimension.flatMap { PageCleanup.downscaled(full, to: $0) } ?? full
+        let resolution = Double(page.resolution) * Double(source.width) / Double(max(full.width, 1))
+        let cleaned = PageCleanup.cleaned(source, resolution: resolution, fromFeeder: page.fromFeeder)
+        guard let turned = PageCleanup.rotated(cleaned.image, quarterTurns: page.quarterTurns) else {
+            throw .io("impossibile ruotare la pagina \(page.index + 1)")
+        }
+        return (try ColorConversion.convert(turned, to: mode), cleaned.cutAtTop)
     }
 
     private static func decodedImage(from page: ScannedPage) throws(ScanError) -> CGImage {

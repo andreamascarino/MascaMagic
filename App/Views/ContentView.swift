@@ -110,7 +110,12 @@ struct BottomBar: View {
             Text(model.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if let summary = model.pagesSummary, !model.isBusy {
+            if let warning = model.cutPageWarning, !model.isBusy {
+                Text("·").accessibilityHidden(true)
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            } else if let summary = model.pagesSummary, !model.isBusy {
                 Text("·").accessibilityHidden(true)
                 Text(summary).lineLimit(1)
             }

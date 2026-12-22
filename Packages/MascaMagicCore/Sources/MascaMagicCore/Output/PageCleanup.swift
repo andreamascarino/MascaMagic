@@ -1,6 +1,6 @@
 import Foundation
 
-/// Correzione automatica di una pagina: strisce nere da togliere ai bordi e livelli di bianco e nero.
+/// Correzione automatica di una pagina: strisce nere da togliere ai bordi, livelli di bianco e nero e inclinazione.
 /// La logica lavora su una copia ridotta in grigio, così si prova anche senza framework Apple.
 public struct PageCorrection: Sendable, Hashable {
     /// Parte da togliere a ogni lato, come frazione della larghezza o dell'altezza (0 = niente).
@@ -11,14 +11,23 @@ public struct PageCorrection: Sendable, Hashable {
     /// Valori di grigio che diventano nero pieno e bianco pieno.
     public var black: Int
     public var white: Int
+    /// Inclinazione del contenuto in gradi, positiva in senso orario; 0 se il foglio è dritto o non si capisce.
+    public var skew: Double
+    /// Vero se qualcosa di stampato tocca il bordo alto: probabilmente ne manca un pezzo.
+    public var cutAtTop: Bool
 
-    public init(left: Double = 0, right: Double = 0, top: Double = 0, bottom: Double = 0, black: Int = 0, white: Int = 255) {
+    public init(
+        left: Double = 0, right: Double = 0, top: Double = 0, bottom: Double = 0, black: Int = 0, white: Int = 255,
+        skew: Double = 0, cutAtTop: Bool = false
+    ) {
         self.left = left
         self.right = right
         self.top = top
         self.bottom = bottom
         self.black = black
         self.white = white
+        self.skew = skew
+        self.cutAtTop = cutAtTop
     }
 
     public static let none = PageCorrection()
@@ -62,8 +71,9 @@ public enum PageCleanup {
             let limit = max(1, Int(Double(count) * maxEdge))
             var found = 0
             while found <= limit, isDark(found) { found += 1 }
+            guard found > 0, found <= limit else { return 0 }
             // Un pixel in più: il passaggio tra ombra e carta è sfumato.
-            return found == 0 || found > limit ? 0 : found + 1
+            return found + 1
         }
         let top = edge(height) { isDarkRow($0) }
         let bottom = edge(height) { isDarkRow(height - 1 - $0) }
@@ -81,8 +91,82 @@ public enum PageCleanup {
             top: Double(top) / Double(height),
             bottom: Double(bottom) / Double(height),
             black: black,
-            white: white
+            white: white,
+            // Senza carta riconoscibile è una fotografia: le sue linee non dicono se il foglio è storto.
+            skew: white == 255 ? 0 : skew(gray: gray, width: width, height: height, stride: stride),
+            cutAtTop: top == 0 && touchesTop(gray: gray, width: width, stride: stride, white: white)
         )
+    }
+
+    /// Inchiostro sulla prima riga: più di qualche granello di polvere, meno di un'immagine a tutta pagina.
+    private static func touchesTop(gray: [UInt8], width: Int, stride: Int, white: Int) -> Bool {
+        let limit = max(white - 90, 0)
+        return (0..<2).allSatisfy { y in
+            var ink = 0
+            for x in 0..<width where Int(gray[y * stride + x]) < limit { ink += 1 }
+            return (0.012...0.4).contains(Double(ink) / Double(width))
+        }
+    }
+
+    static let maxSkew = 5.0
+
+    /// Inclinazione in gradi, dalle righe di testo e dai bordi stampati: all'angolo giusto i contorni
+    /// orizzontali cadono tutti sulle stesse righe. Se la pagina non ne ha abbastanza si guardano
+    /// quelli verticali (fogli messi di traverso); se non è chiaro nemmeno così, 0.
+    static func skew(gray: [UInt8], width: Int, height: Int, stride: Int) -> Double {
+        // I margini si saltano: ombre e bordi del foglio non dicono com'è girato il contenuto.
+        let xs = (width * 3 / 100 + 1)..<(width - width * 3 / 100 - 1)
+        let ys = (height * 3 / 100 + 1)..<(height - height * 3 / 100 - 1)
+        guard xs.count > 10, ys.count > 10 else { return 0 }
+        var horizontal: [(along: Double, across: Double)] = []
+        var vertical: [(along: Double, across: Double)] = []
+        for y in ys {
+            for x in xs {
+                let value = Int(gray[y * stride + x])
+                if abs(value - Int(gray[(y - 1) * stride + x])) > 60 { horizontal.append((Double(x), Double(y))) }
+                if abs(value - Int(gray[y * stride + x - 1])) > 60 { vertical.append((Double(y), Double(x))) }
+            }
+        }
+        if let angle = alignment(of: horizontal, length: width, size: height) { return angle }
+        // Per i contorni verticali la stessa rotazione ha segno opposto.
+        if let angle = alignment(of: vertical, length: height, size: width) { return -angle }
+        return 0
+    }
+
+    private static func alignment(of edges: [(along: Double, across: Double)], length: Int, size: Int) -> Double? {
+        guard edges.count >= 200 else { return nil }
+        let margin = Int(Double(length) * 0.11) + 2
+        func score(_ degrees: Double) -> Double {
+            let slope = tan(degrees * .pi / 180)
+            var rows = [Int](repeating: 0, count: size + margin * 2)
+            for edge in edges {
+                let row = Int((edge.across - edge.along * slope).rounded()) + margin
+                if rows.indices.contains(row) { rows[row] += 1 }
+            }
+            return rows.reduce(0) { $0 + Double($1 * $1) }
+        }
+        let coarse = Swift.stride(from: -maxSkew, through: maxSkew, by: 0.5).map { (angle: $0, score: score($0)) }
+        guard let start = coarse.max(by: { $0.score < $1.score }) else { return nil }
+        let fine = (-5...5).map { step -> (angle: Double, score: Double) in
+            let angle = start.angle + Double(step) / 10
+            return (angle, score(angle))
+        }
+        guard let best = fine.max(by: { $0.score < $1.score }) else { return nil }
+        // Contorni senza una direzione (fotografie, disegni, rumore): il punteggio cambia poco con l'angolo.
+        let typical = coarse.map(\.score).sorted()[coarse.count / 2]
+        guard best.score >= typical * 1.5, abs(best.angle) < maxSkew else { return nil }
+        return abs(best.angle) < 0.15 ? 0 : best.angle
+    }
+
+    /// Foglio su cui rimettere la pagina, in pixel, e quanto spazio bianco lasciare sopra.
+    /// Se manca solo qualche millimetro a un A4 (margini che lo scanner non legge) si torna all'A4 intero:
+    /// dal vassoio manca l'inizio del foglio, dal vetro la fine.
+    static func canvas(width: Int, height: Int, resolution: Double, fromFeeder: Bool) -> (width: Int, height: Int, top: Int) {
+        let mm = PaperSize.a4.millimeters
+        let fullWidth = Int((mm.width / 25.4 * resolution).rounded()), fullHeight = Int((mm.height / 25.4 * resolution).rounded())
+        guard resolution > 0, height < fullHeight, Double(height) >= Double(fullHeight) * 0.93,
+              width <= fullWidth, Double(width) >= Double(fullWidth) * 0.95 else { return (width, height, 0) }
+        return (fullWidth, fullHeight, fromFeeder ? fullHeight - height : 0)
     }
 
     /// Punto di nero e di bianco; (0, 255) se non si riconosce la carta.
@@ -112,10 +196,11 @@ import CoreGraphics
 
 extension PageCleanup {
     /// Lato lungo della copia ridotta usata per l'analisi.
-    static let analysisSize = 800
+    static let analysisSize = 1000
 
-    /// Pagina ripulita; se qualcosa non riesce torna l'immagine di partenza.
-    public static func cleaned(_ image: CGImage) -> CGImage {
+    /// Pagina ripulita, raddrizzata e riportata su un A4 intero; se qualcosa non riesce torna l'immagine di partenza.
+    /// `cutAtTop` dice se in alto sembra mancare un pezzo di stampa: quello non si può ricostruire.
+    public static func cleaned(_ image: CGImage, resolution: Double, fromFeeder: Bool) -> (image: CGImage, cutAtTop: Bool) {
         let correction = analyze(image)
         var result = image
         if correction.cropsEdges {
@@ -128,7 +213,53 @@ extension PageCleanup {
             )
             result = image.cropping(to: rect) ?? image
         }
-        return correction.changesLevels ? (applyLevels(correction.levelTable, to: result) ?? result) : result
+        if correction.changesLevels { result = applyLevels(correction.levelTable, to: result) ?? result }
+        result = placed(result, skew: correction.skew, resolution: resolution, fromFeeder: fromFeeder) ?? result
+        return (result, correction.cutAtTop)
+    }
+
+    /// Mette la pagina sul foglio bianco finale girandola di `skew` gradi al contrario.
+    private static func placed(_ image: CGImage, skew: Double, resolution: Double, fromFeeder: Bool) -> CGImage? {
+        let sheet = canvas(width: image.width, height: image.height, resolution: resolution, fromFeeder: fromFeeder)
+        guard skew != 0 || sheet.width != image.width || sheet.height != image.height else { return image }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: sheet.width, height: sheet.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: sheet.width, height: sheet.height))
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let left = CGFloat((sheet.width - image.width) / 2)
+        let bottom = CGFloat(sheet.height - image.height - sheet.top)
+        context.interpolationQuality = skew == 0 ? .none : .high
+        context.translateBy(x: left + width / 2, y: bottom + height / 2)
+        // In Core Graphics un angolo positivo gira in senso antiorario: raddrizza ciò che pende in senso orario.
+        context.rotate(by: skew * .pi / 180)
+        context.draw(image, in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+        return context.makeImage()
+    }
+
+    /// Riduce l'immagine se supera `maxDimension` nel lato lungo; `nil` se non serve o se non riesce.
+    static func downscaled(_ image: CGImage, to maxDimension: Int) -> CGImage? {
+        let longest = max(image.width, image.height)
+        guard longest > maxDimension else { return nil }
+        let scale = Double(maxDimension) / Double(longest)
+        let width = max(1, Int((Double(image.width) * scale).rounded()))
+        let height = max(1, Int((Double(image.height) * scale).rounded()))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 
     static func analyze(_ image: CGImage) -> PageCorrection {

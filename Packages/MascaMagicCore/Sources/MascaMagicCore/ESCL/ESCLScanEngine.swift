@@ -309,7 +309,7 @@ public struct ESCLScanEngine: ScanEngine {
             case let .page(data, type):
                 notReady = 0
                 earlyEnds = 0
-                let page = ScannedPage(index: pageCount, image: .encoded(data, type), resolution: request.resolution)
+                let page = ScannedPage(index: pageCount, image: .encoded(data, type), resolution: request.resolution, fromFeeder: feeder)
                 pageCount += 1
                 emit(.page(page))
                 if !feeder {

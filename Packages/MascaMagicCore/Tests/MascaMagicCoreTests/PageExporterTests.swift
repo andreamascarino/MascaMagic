@@ -60,6 +60,26 @@ struct PageExporterTests {
         #expect(gray.pixels[5 * gray.bytesPerRow + 5] > 200)
     }
 
+    @Test("foglio storto dal vassoio: raddrizzato e riportato su un A4 intero")
+    func straightened() throws {
+        // Righe nere inclinate di 2 gradi in senso orario su un foglio a cui mancano 9 mm.
+        let slope = tan(2 * Double.pi / 180)
+        var pixels = Data(repeating: 235, count: 827 * 1134)
+        for y in 0..<1134 {
+            for x in 0..<827 {
+                let v = Double(y) - Double(x) * slope
+                if v > 100, v < 1000, x > 80, x < 740, v.truncatingRemainder(dividingBy: 40) < 12 { pixels[y * 827 + x] = 20 }
+            }
+        }
+        let raw = try RawImage(width: 827, height: 1134, layout: .gray8, pixels: pixels)
+        let page = ScannedPage(index: 0, image: .raw(raw), resolution: 100, fromFeeder: true)
+        let image = try PageExporter.finishedImage(from: page, mode: .grayscale)
+        #expect(image.width == 827 && image.height == 1169)
+        let correction = PageCleanup.analyze(image)
+        #expect(abs(correction.skew) <= 0.1)
+        #expect(!correction.cropsEdges)
+    }
+
     @Test("PDF cercabile: il testo riconosciuto si ritrova, accenti compresi")
     func searchablePDF() throws {
         let dir = try tempDir()

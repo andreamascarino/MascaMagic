@@ -70,9 +70,12 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     public let validLineCount: Int?
     /// Quarti di giro in senso orario chiesti dall'utente; si applicano all'anteprima e al file.
     public var quarterTurns: Int
+    /// Vero se il foglio è passato dall'alimentatore, che di solito non legge i primi millimetri.
+    public var fromFeeder: Bool
 
     public init(
-        id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil, quarterTurns: Int = 0
+        id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil,
+        quarterTurns: Int = 0, fromFeeder: Bool = false
     ) {
         self.id = id
         self.index = index
@@ -80,6 +83,7 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
         self.resolution = resolution
         self.validLineCount = validLineCount
         self.quarterTurns = quarterTurns
+        self.fromFeeder = fromFeeder
     }
 }
 
