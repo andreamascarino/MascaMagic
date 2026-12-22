@@ -144,6 +144,30 @@ jobs:
           hdiutil create -volname MascaMagic -srcfolder dmg -ov -format UDZO "$NOME.dmg"
           hdiutil verify "$NOME.dmg"
           shasum -a 256 "$NOME.dmg" | tee "$NOME.dmg.sha256"
+      # Si controlla il DMG finito, non le cartelle di lavoro: ogni programma dentro deve girare
+      # sia sui Mac con chip Apple sia su quelli Intel, anche il motore della voce e la diagnostica.
+      - name: Verifica che ogni programma nel DMG sia universale
+        run: |
+          set -euo pipefail
+          mkdir -p montato
+          hdiutil attach "$NOME.dmg" -nobrowse -readonly -mountpoint montato
+          trovati=0; errori=0
+          while IFS= read -r -d '' f; do
+            file -b "$f" | grep -q "Mach-O" || continue
+            trovati=$((trovati + 1))
+            archi=$(lipo -archs "$f")
+            echo "UNIVERSALE? ${f#montato/}: $archi"
+            for a in arm64 x86_64; do
+              echo "$archi" | grep -qw "$a" || { echo "::error::${f#montato/} non contiene $a"; errori=1; }
+            done
+          done < <(find montato -type f -print0)
+          for atteso in MascaMagic.app/Contents/MacOS/MascaMagic MascaMagic.app/Contents/Resources/Voce/mascamagic-voce Strumenti/mascamagic-diag; do
+            test -f "montato/$atteso" || { echo "::error::manca $atteso"; errori=1; }
+          done
+          codesign --verify --deep --strict montato/MascaMagic.app
+          hdiutil detach montato
+          echo "Programmi controllati: $trovati"
+          test "$errori" -eq 0
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NOME }}
