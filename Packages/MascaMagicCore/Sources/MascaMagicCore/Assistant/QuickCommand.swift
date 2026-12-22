@@ -29,6 +29,22 @@ public enum QuickCommand {
         return nil
     }
 
+    /// Parole con cui la persona chiude l'ascolto («ok chiudi», «grazie MascaMagic»), senza passare
+    /// dal modello. Il nome può arrivare storpiato o spezzato dal riconoscimento («masca magic»).
+    public static func isGoodbye(_ text: String) -> Bool {
+        let parole = text.lowercased()
+            .components(separatedBy: CharacterSet.letters.inverted)
+            .filter { !$0.isEmpty && !$0.hasPrefix("masc") && !$0.hasPrefix("magic") }
+        let frase = parole.drop { ["ok", "okay", "va", "bene"].contains($0) }.joined(separator: " ")
+        return saluti.contains(frase)
+    }
+
+    private static let saluti: Set<String> = [
+        "grazie", "grazie mille", "chiudi", "chiudi grazie", "grazie chiudi", "chiuditi", "puoi chiudere",
+        "basta", "basta così", "basta grazie", "basta così grazie",
+        "smetti", "smetti di ascoltare", "non ascoltare più", "ho finito", "ho finito grazie",
+    ]
+
     // MARK: Parti
 
     private static let cortesie: Set<String> = ["mascamagic", "per", "favore", "piacere", "ora", "adesso", "subito", "dai", "ehi", "ok", "allora"]
