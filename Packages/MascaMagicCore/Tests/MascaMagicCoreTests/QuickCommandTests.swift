@@ -50,6 +50,14 @@ struct QuickCommandTests {
         #expect(azioni("") == nil)
     }
 
+    @Test func chiudeLaFinestraSenzaIlModello() {
+        #expect(azioni("Chiudi la finestra") == [.pressKey(.chiudifinestra)])
+        #expect(azioni("chiudi questa finestra per favore") == [.pressKey(.chiudifinestra)])
+        #expect(azioni("chiudi la scheda") == [.pressKey(.chiudischeda)])
+        #expect(azioni("chiudi la finestra di Safari") == nil)
+        #expect(!QuickCommand.isGoodbye("chiudi la finestra"))
+    }
+
     @Test func tastiSempliciEScansione() {
         #expect(azioni("incolla") == [.pressKey(.incolla)])
         #expect(azioni("premi tab") == [.pressKey(.tab)])

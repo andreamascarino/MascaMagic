@@ -41,6 +41,8 @@ final class AssistantModel {
         }
     }
     /// Se vero, ogni domanda allega la schermata. Acceso in partenza (scelta di Andrea) e ricordato.
+    /// Permesso vero di macOS: la preferenza qui sotto può essere accesa anche se lui manca.
+    private(set) var screenAllowed = ScreenGrabber.hasPermission()
     var attachScreen: Bool {
         didSet { UserDefaults.standard.set(attachScreen, forKey: Self.screenKey) }
     }
@@ -59,6 +61,8 @@ final class AssistantModel {
     /// Il permesso dello schermo si chiede una volta sola per apertura dell'app: se manca
     /// ancora, le domande dopo partono senza schermata invece di fermarsi di nuovo.
     @ObservationIgnored private var askedScreenPermission = false
+    /// L'ultima schermata non è riuscita, anche se macOS dice che il permesso c'è.
+    @ObservationIgnored private var captureFailed = false
     @ObservationIgnored private var engine: AssistantEngine?
     @ObservationIgnored private let voice = HatVoice()
     @ObservationIgnored private let ear = HatEar()
@@ -361,10 +365,57 @@ final class AssistantModel {
         }
 
         if wantsScreen && !ScreenGrabber.hasPermission() {
+            explainScreenPermission()
+            lastQuestion = text
+            return
+        }
+        question = ""
+        lastQuestion = text
+        submit(text, withScreen: wantsScreen)
+    }
+
+    /// Tasto «Schermo»: se è acceso ma manca il permesso di macOS, lo chiede invece di spegnersi.
+    func toggleScreen() {
+        refreshScreenPermission()
+        // Se il permesso è già stato chiesto e non serve più, si può comunque spegnere.
+        if attachScreen, screenAllowed || askedScreenPermission {
+            attachScreen = false
+            return
+        }
+        attachScreen = true
+        if !screenAllowed { explainScreenPermission() }
+    }
+
+    /// Rilegge il permesso vero: può cambiare mentre l'app è aperta o con una versione nuova.
+    func refreshScreenPermission() {
+        screenAllowed = ScreenGrabber.hasPermission() && !captureFailed
+    }
+
+    /// Schermata per il modello; tiene conto se macOS la nega pur dicendo che il permesso c'è.
+    private func captureScreen() async -> Data? {
+        let image = await ScreenGrabber.captureJPEG()
+        captureFailed = image == nil
+        refreshScreenPermission()
+        return image
+    }
+
+    /// Dice che manca il permesso, apre il pannello giusto e spiega i passi.
+    private func explainScreenPermission() {
+        show(.scusa)
+        let restart = AssistantStep(
+            id: 2,
+            text: "Chiudi MascaMagic e riaprilo.",
+            detail: "Il permesso vale dalla prossima apertura. Intanto posso fare tutto quello che non richiede di guardare lo schermo."
+        )
+        if askedScreenPermission {
+            // Già chiesto da quando l'app è aperta: richiederlo cancellerebbe quello appena dato.
+            say = "macOS non mi lascia ancora vedere lo schermo. Se hai già acceso l'interruttore, chiudimi e riaprimi."
+            steps = [AssistantStep(id: 1, text: restart.text, detail: restart.detail)]
+            ScreenGrabber.openSettings()
+        } else {
             askedScreenPermission = true
             ScreenGrabber.requestPermission()
-            show(.scusa)
-            say = "Per guardare lo schermo mi serve il tuo permesso."
+            say = "Per guardare lo schermo mi serve il permesso di macOS, da ridare a ogni versione nuova."
             // La spiegazione va nel riquadro dei passi, dove c'è spazio e si legge per intero.
             steps = [
                 AssistantStep(
@@ -372,20 +423,11 @@ final class AssistantModel {
                     text: "Nella finestra delle Impostazioni che ti ho aperto, accendi l'interruttore accanto a MascaMagic.",
                     detail: "È l'elenco «Registrazione schermo e audio di sistema». Se MascaMagic non c'è ancora, premi il tasto + sotto l'elenco e sceglilo da Applicazioni."
                 ),
-                AssistantStep(
-                    id: 2,
-                    text: "Chiudi MascaMagic e riaprilo.",
-                    detail: "Il permesso vale dalla prossima apertura. Se invece hai fretta, premi di nuovo «Chiedi»: per questa volta rispondo senza guardare lo schermo."
-                ),
+                restart,
             ]
-            stepIndex = 0
-            lastQuestion = text
-            speakIfNeeded(say + " " + steps[0].text)
-            return
         }
-        question = ""
-        lastQuestion = text
-        submit(text, withScreen: wantsScreen)
+        stepIndex = 0
+        speakIfNeeded(say + " " + steps[0].text)
     }
 
     /// Passa al passo successivo; dopo l'ultimo il cappello festeggia.
@@ -466,7 +508,7 @@ final class AssistantModel {
         }
         var screenshot: Data?
         // A voce il primo giro parte senza schermata, per fare prima: se serve, il modello la chiede.
-        if withScreen, !spoken { screenshot = await ScreenGrabber.captureJPEG() }
+        if withScreen, !spoken { screenshot = await captureScreen() }
         if Task.isCancelled { return }
         do {
             var reply = try await engine.ask(text, screenshotJPEG: screenshot, spoken: spoken)
@@ -475,20 +517,30 @@ final class AssistantModel {
             if spoken {
                 // Lavori in più mosse: dopo ogni giro il modello rivede lo schermo e prosegue.
                 var rounds = 0
+                var triedBlind = false
                 while await handleSpoken(reply), rounds < Self.maxRounds, voiceSession, !Task.isCancelled {
                     rounds += 1
                     if !reply.steps.isEmpty { try? await Task.sleep(for: .milliseconds(900)) }
-                    let after = withScreen ? await ScreenGrabber.captureJPEG() : nil
+                    let after = withScreen ? await captureScreen() : nil
                     if Task.isCancelled { return }
-                    if after == nil, reply.steps.isEmpty {
-                        // Voleva vedere lo schermo ma non si può: lo si dice e ci si ferma.
-                        show(.scusa)
-                        say = "Per questo devo vedere lo schermo. Accendi «Schermo» in MascaMagic."
-                        speakIfNeeded(say)
+                    let wantedToSee = after == nil && reply.steps.isEmpty
+                    if wantedToSee, triedBlind {
+                        // Senza vedere non si può proprio: si dice cosa manca e ci si ferma.
+                        refreshScreenPermission()
+                        if attachScreen, !screenAllowed {
+                            explainScreenPermission()
+                        } else {
+                            show(.scusa)
+                            say = "Per questo devo vedere lo schermo. Accendi «Schermo» in MascaMagic."
+                            speakIfNeeded(say)
+                        }
                         return
                     }
+                    if wantedToSee { triedBlind = true }
                     reply = try await engine.ask(
-                        after == nil
+                        wantedToSee
+                            ? "La schermata non è disponibile. Fallo senza vederla, con le azioni che hai (tasto, clic per nome, app). Solo se è davvero impossibile senza vedere, rispondi di nuovo senza passi e con \"continua\": true."
+                            : after == nil
                             ? "Fatto. Prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito."
                             : "Fatto. Questo è lo schermo adesso: prosegui con le prossime azioni, oppure rispondi con una frase breve e nessun passo se il lavoro è finito.",
                         screenshotJPEG: after,

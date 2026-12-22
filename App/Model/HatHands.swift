@@ -89,7 +89,24 @@ enum HatHands {
         case .taglia: tap(keyCode: 7, flags: .maskCommand)
         case .annulla: tap(keyCode: 6, flags: .maskCommand)
         case .selezionatutto: tap(keyCode: 0, flags: .maskCommand)
+        case .chiudifinestra: if !pressWindowButton("AXCloseButton") { tap(keyCode: 13, flags: .maskCommand) }
+        case .chiudischeda: tap(keyCode: 13, flags: .maskCommand)
+        case .riducifinestra: if !pressWindowButton("AXMinimizeButton") { tap(keyCode: 46, flags: .maskCommand) }
+        case .esciapp: tap(keyCode: 12, flags: .maskCommand)
         }
+    }
+
+    /// Preme il tasto rosso (o giallo) della finestra davanti con l'Accessibilità, senza vedere lo
+    /// schermo. Se ci sono modifiche da salvare è l'app a chiederlo, come con un clic vero.
+    private static func pressWindowButton(_ name: String) -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication, otherAppIsFront else { return false }
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 1.0)
+        guard let window = element(app, "AXFocusedWindow") ?? element(app, "AXMainWindow"),
+              let button = element(window, name) else { return false }
+        // Un esito incerto (l'app chiede se salvare) non si ritenta: si chiuderebbe un'altra finestra.
+        AXUIElementPerformAction(button, "AXPress" as CFString)
+        return true
     }
 
     private static func tap(keyCode: CGKeyCode, flags: CGEventFlags) {

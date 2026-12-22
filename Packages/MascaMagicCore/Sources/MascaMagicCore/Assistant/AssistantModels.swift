@@ -35,6 +35,8 @@ public enum AssistantKey: String, Sendable, CaseIterable {
     case invio, tab, cancella, esc, spazio
     case su, giu, sinistra, destra
     case nuovo, salva, copia, incolla, taglia, annulla, selezionatutto
+    /// Sulla finestra davanti (o sull'app): basta l'Accessibilità, non serve vedere lo schermo.
+    case chiudifinestra, chiudischeda, riducifinestra, esciapp
 }
 
 /// Cosa può aprire il cappello al posto della persona.

@@ -143,6 +143,10 @@ public enum QuickCommand {
         "copia": .copia, "incolla": .incolla, "taglia": .taglia,
         "seleziona tutto": .selezionatutto, "salva": .salva,
         "tab": .tab, "esc": .esc, "spazio": .spazio,
+        "chiudi la finestra": .chiudifinestra, "chiudi finestra": .chiudifinestra,
+        "chiudi questa finestra": .chiudifinestra, "chiudi la finestra aperta": .chiudifinestra,
+        "chiudi la scheda": .chiudischeda, "chiudi questa scheda": .chiudischeda,
+        "riduci la finestra": .riducifinestra, "riduci a icona": .riducifinestra, "abbassa la finestra": .riducifinestra,
         "torna indietro di un passo": .annulla, "annulla l' ultima cosa": .annulla,
     ]
 
