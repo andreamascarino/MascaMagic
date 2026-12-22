@@ -35,6 +35,16 @@ public enum AssistantKey: String, Sendable, CaseIterable {
     case invio, tab, cancella, esc, spazio
     case su, giu, sinistra, destra
     case nuovo, salva, copia, incolla, taglia, annulla, selezionatutto
+    /// Sulla finestra davanti (o sull'app): basta l'Accessibilità, non serve vedere lo schermo.
+    case chiudifinestra, chiudischeda, riducifinestra, esciapp
+
+    /// Vero per i comandi sulla finestra: se davanti c'è MascaMagic, valgono per quella dell'app dietro.
+    public var actsOnWindow: Bool {
+        switch self {
+        case .chiudifinestra, .chiudischeda, .riducifinestra, .esciapp: true
+        default: false
+        }
+    }
 }
 
 /// Cosa può aprire il cappello al posto della persona.

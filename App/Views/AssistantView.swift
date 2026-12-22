@@ -45,6 +45,10 @@ private struct AssistantScreen: View {
         .padding(.vertical, 32 * u)
         .frame(maxWidth: 1600 * u, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
+        .onAppear { assistant.refreshScreenPermission() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            assistant.refreshScreenPermission()
+        }
     }
 
     // MARK: Conversazione
@@ -82,8 +86,11 @@ private struct AssistantScreen: View {
             .help("MascaMagic legge le risposte ad alta voce.")
             // Lo schermo è acceso in partenza e sta in piccolo: di solito non si tocca.
             HStack(spacing: 8 * u) {
-                SmallToggle(title: "Schermo", systemImage: "display", isOn: assistant.attachScreen) {
-                    assistant.attachScreen.toggle()
+                SmallToggle(
+                    title: "Schermo", systemImage: "display", isOn: assistant.attachScreen,
+                    problem: assistant.attachScreen && !assistant.screenAllowed ? "manca il permesso" : nil
+                ) {
+                    assistant.toggleScreen()
                 }
                 .help("Quando è acceso, a ogni domanda MascaMagic guarda cosa c'è sul tuo schermo, così capisce meglio. Le finestre di questa app non si vedono.")
             }
@@ -234,21 +241,23 @@ private struct SmallToggle: View {
     let title: String
     let systemImage: String
     let isOn: Bool
+    /// Se c'è, si mostra al posto di «sì»: è acceso ma qualcosa gli impedisce di funzionare.
+    var problem: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5 * u) {
                 Image(systemName: systemImage)
-                Text("\(title): \(isOn ? "sì" : "no")")
+                Text("\(title): \(problem ?? (isOn ? "sì" : "no"))")
             }
             .font(.system(size: 13 * u, weight: .medium))
-            .foregroundStyle(Theme.inkSoft)
+            .foregroundStyle(problem == nil ? Theme.inkSoft : Theme.coral)
             .frame(maxWidth: .infinity, minHeight: 30 * u)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title): \(isOn ? "acceso" : "spento")")
+        .accessibilityLabel("\(title): \(problem ?? (isOn ? "acceso" : "spento"))")
     }
 }
 

@@ -36,6 +36,27 @@ enum HatHands {
         return front.processIdentifier != ProcessInfo.processInfo.processIdentifier
     }
 
+    /// Porta davanti l'app la cui finestra sta subito dietro MascaMagic: è quella su cui la
+    /// persona stava lavorando. L'ordine delle finestre si legge senza permessi. Falso se non c'è.
+    static func bringAppBehindToFront() async -> Bool {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for info in list {
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != own,
+                  let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  (bounds["Width"] as? Double ?? 0) > 100, (bounds["Height"] as? Double ?? 0) > 60,
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else { continue }
+            NSApp.yieldActivation(to: app)
+            _ = app.activate(options: [])
+            await waitForOtherApp(seconds: 2)
+            // Un attimo perché la finestra diventi quella in uso.
+            try? await Task.sleep(for: .milliseconds(200))
+            return NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+        return false
+    }
+
     /// Aspetta che un'altra app venga davanti, al massimo `seconds`.
     static func waitForOtherApp(seconds: Double) async {
         let giri = Int(seconds / 0.1)
@@ -89,7 +110,24 @@ enum HatHands {
         case .taglia: tap(keyCode: 7, flags: .maskCommand)
         case .annulla: tap(keyCode: 6, flags: .maskCommand)
         case .selezionatutto: tap(keyCode: 0, flags: .maskCommand)
+        case .chiudifinestra: if !pressWindowButton("AXCloseButton") { tap(keyCode: 13, flags: .maskCommand) }
+        case .chiudischeda: tap(keyCode: 13, flags: .maskCommand)
+        case .riducifinestra: if !pressWindowButton("AXMinimizeButton") { tap(keyCode: 46, flags: .maskCommand) }
+        case .esciapp: tap(keyCode: 12, flags: .maskCommand)
         }
+    }
+
+    /// Preme il tasto rosso (o giallo) della finestra davanti con l'Accessibilità, senza vedere lo
+    /// schermo. Se ci sono modifiche da salvare è l'app a chiederlo, come con un clic vero.
+    private static func pressWindowButton(_ name: String) -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication, otherAppIsFront else { return false }
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 1.0)
+        guard let window = element(app, "AXFocusedWindow") ?? element(app, "AXMainWindow"),
+              let button = element(window, name) else { return false }
+        // Un esito incerto (l'app chiede se salvare) non si ritenta: si chiuderebbe un'altra finestra.
+        AXUIElementPerformAction(button, "AXPress" as CFString)
+        return true
     }
 
     private static func tap(keyCode: CGKeyCode, flags: CGEventFlags) {
