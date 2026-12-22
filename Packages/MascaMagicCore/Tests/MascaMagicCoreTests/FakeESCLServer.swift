@@ -52,6 +52,8 @@ actor FakeESCLServer: HTTPTransport {
         var pages: [Data] = [ESCLFixtures.jpeg(1)]
         /// Risposte 503 prima della pagina di indice i (da 0).
         var notReadyBeforePage: [Int: Int] = [:]
+        /// Risponde una volta 404 prima della pagina di indice i, come se i documenti fossero finiti.
+        var earlyEndBeforePage: Int?
         /// Stato con cui finiscono i documenti: 404 oppure 410.
         var endStatus: Int = 404
         /// Risponde 301 a ogni richiesta in chiaro verso HTTPS sulla 443.
@@ -199,6 +201,10 @@ actor FakeESCLServer: HTTPTransport {
         if notReadyServed[index, default: 0] < wanted, index < config.pages.count {
             notReadyServed[index, default: 0] += 1
             return HTTPResponse(status: 503)
+        }
+        if config.earlyEndBeforePage == index {
+            config.earlyEndBeforePage = nil
+            return HTTPResponse(status: 404)
         }
         if jobSource[job] == "Platen", pagesServed >= 1 {
             // Uno scanner vero avvierebbe un'altra scansione del vetro.

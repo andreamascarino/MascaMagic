@@ -68,13 +68,36 @@ public struct ScannedPage: Sendable, Hashable, Identifiable {
     /// (Brother con ADF: il JPEG dichiara 11000 righe, quelle vere sono il contatore `lines`).
     /// `nil` = usa l'altezza dell'immagine.
     public let validLineCount: Int?
+    /// Quarti di giro in senso orario chiesti dall'utente; si applicano all'anteprima e al file.
+    public var quarterTurns: Int
 
-    public init(id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil) {
+    public init(
+        id: UUID = UUID(), index: Int, image: PageImage, resolution: Int, validLineCount: Int? = nil, quarterTurns: Int = 0
+    ) {
         self.id = id
         self.index = index
         self.image = image
         self.resolution = resolution
         self.validLineCount = validLineCount
+        self.quarterTurns = quarterTurns
+    }
+}
+
+/// Una riga di testo riconosciuta in una pagina, con la posizione in frazioni della pagina
+/// (origine in basso a sinistra, come in Vision e nei PDF).
+public struct RecognizedLine: Sendable, Hashable {
+    public var text: String
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(text: String, x: Double, y: Double, width: Double, height: Double) {
+        self.text = text
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
     }
 }
 

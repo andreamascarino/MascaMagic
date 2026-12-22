@@ -48,6 +48,35 @@ struct PageExporterTests {
         #expect(abs(box.width - 148 / 25.4 * 72) < 2)
     }
 
+    @Test("pagina girata: un quarto di giro in senso orario scambia i lati e porta l'angolo alto a sinistra a destra")
+    func rotation() throws {
+        var pixels = Data(repeating: 255, count: 40 * 60)
+        for y in 0..<10 { for x in 0..<10 { pixels[y * 40 + x] = 0 } }
+        let raw = try RawImage(width: 40, height: 60, layout: .gray8, pixels: pixels)
+        let page = ScannedPage(index: 0, image: .raw(raw), resolution: 50, quarterTurns: 1)
+        let gray = try ColorConversion.grayPixels(of: PageExporter.cgImage(from: page))
+        #expect(gray.width == 60 && gray.height == 40)
+        #expect(gray.pixels[5 * gray.bytesPerRow + 55] < 50)
+        #expect(gray.pixels[5 * gray.bytesPerRow + 5] > 200)
+    }
+
+    @Test("PDF cercabile: il testo riconosciuto si ritrova, accenti compresi")
+    func searchablePDF() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let page = try pages(1)[0]
+        let lines = [
+            RecognizedLine(text: "Bolletta della luce", x: 0.1, y: 0.8, width: 0.6, height: 0.04),
+            RecognizedLine(text: "perché così è più facile", x: 0.1, y: 0.6, width: 0.7, height: 0.03),
+        ]
+        let urls = try PageExporter.write([page], settings: ScanSettings(), finished: true, text: [page.id: lines], to: dir.appendingPathComponent("a.pdf"))
+        let document = try #require(PDFDocument(url: urls[0]))
+        let text = try #require(document.string)
+        #expect(text.contains("Bolletta della luce"))
+        #expect(text.contains("perché così è più facile"))
+        #expect(document.documentAttributes?[PDFDocumentAttribute.creatorAttribute] as? String == PageExporter.pdfCreator)
+    }
+
     @Test("JPG con più pagine: file numerati")
     func numberedJPEGs() throws {
         let dir = try tempDir()

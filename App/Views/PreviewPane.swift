@@ -62,7 +62,10 @@ struct PreviewPane: View {
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .shadow(radius: 3)
-                .contextMenu { deleteButton(for: page) }
+                .contextMenu {
+                    Button("Gira la pagina") { model.rotatePage(page.id) }.disabled(model.isBusy)
+                    deleteButton(for: page)
+                }
         } else {
             ProgressView()
         }
@@ -108,7 +111,7 @@ struct PreviewPane: View {
 }
 
 /// Miniatura di una pagina: clic per vederla in grande, spunta in alto a sinistra per decidere se salvarla,
-/// × grande al passaggio del mouse per eliminarla.
+/// freccia tonda in basso a destra per girarla, × grande al passaggio del mouse per eliminarla.
 private struct Thumbnail: View {
     @Bindable var model: AppModel
     let page: ScannedPage
@@ -171,6 +174,28 @@ private struct Thumbnail: View {
             .help(isChecked ? "Togli la pagina \(number) dal file da salvare" : "Metti la pagina \(number) nel file da salvare")
             .accessibilityLabel(isChecked ? "Pagina \(number) selezionata" : "Pagina \(number) non selezionata")
         }
+        .overlay(alignment: .bottomTrailing) {
+            // Sempre visibile, a differenza della ×: girare una pagina non fa danni.
+            Button {
+                model.rotatePage(page.id)
+            } label: {
+                ZStack {
+                    Circle().fill(Color.white)
+                    Circle().strokeBorder(Theme.coral, lineWidth: 2)
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Theme.coral)
+                }
+                .frame(width: 34, height: 34)
+                .padding(4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isBusy)
+            .help("Gira la pagina \(number)")
+            .accessibilityLabel("Gira la pagina \(number)")
+            .padding(.bottom, 26)
+        }
         .overlay(alignment: .topTrailing) {
             if isHovering && !model.isBusy {
                 Button {
@@ -194,6 +219,7 @@ private struct Thumbnail: View {
         }
         .onHover { isHovering = $0 }
         .contextMenu {
+            Button("Gira la pagina \(number)") { model.rotatePage(page.id) }.disabled(model.isBusy)
             Button("Elimina pagina \(number)", role: .destructive) {
                 model.deletePage(page.id)
             }

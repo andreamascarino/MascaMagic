@@ -33,7 +33,7 @@ Packages/MascaMagicCore/      logica e test
     Discovery/               UnifiedDiscovery (unione per physicalKey e alias, priorità, ripiego automatico)
     Diagnostics/             DiagnosticLog (hex dump dello scambio)
     Mock/                    MockScanEngine, TestPattern
-    Output/                  PageExporter, ColorConversion (solo macOS)
+    Output/                  PageExporter, ColorConversion (solo macOS), PageCleanup (bordi e livelli; analisi pura, provata su Linux)
     Transport/               ByteStream, ByteReader, ScriptedByteStream (server finto), NetworkByteStream
   Sources/mascamagic-diag/    strumento diagnostico da Terminale (nel DMG in Strumenti/)
 docs/prova-brother.md        blocco unico per la prova sulla MFC-9140CDN
@@ -65,6 +65,7 @@ project.yml                  XcodeGen
 - Fixture di capabilities ricostruite a mano sul formato dei dump pubblici (HP ENVY 6000 solo piano, ENVY Pro 6400 con ADF, Kyocera, Epson, Canon): non sono dump letterali.
 - Ordine degli elementi di `ScanSettings` uguale a quello di sane-airscan (letto per i fatti, nessun codice copiato): Version, ScanRegions, InputSource, ColorMode, DocumentFormat, DocumentFormatExt, XResolution, YResolution, Duplex. Dopo un 409/400 si riprova una volta con la richiesta minima.
 - Dal piano si chiede UNA sola pagina e poi si cancella il job; dall'alimentatore si continua fino a 404/410. Un 503 su NextDocument significa «sto ancora lavorando».
+- Alimentatore, dopo almeno una pagina: un 404 con lo scanner ancora in `Processing` si riprova fino a 3 volte; un inceppamento dichiarato solo dallo stato diventa errore (le pagine restano); una connessione caduta è fine normale solo se lo stato dà il lavoro `Completed` con lo stesso numero di pagine.
 - Della `Location` del job si usa solo il percorso; host, porta e TLS restano quelli in uso.
 - Con il JPEG il bianco e nero si chiede come `Grayscale8`: la conversione la fa l'app.
 - TLS verso lo scanner: qualsiasi certificato è accettato e la versione minima è TLS 1.0 (dispositivo della rete locale scelto dall'utente, nessuna credenziale inviata).
@@ -75,7 +76,10 @@ project.yml                  XcodeGen
 - Utente finale poco pratico di computer: tasti alti almeno 48 punti, testo da 16 in su, aspetto chiaro fisso (`preferredColorScheme(.light)`), corallo `Theme.coral` solo per l'azione principale.
 - La schermata di scansione conserva l'impianto di sempre (anteprima, colonna opzioni, barra in basso): cambiano solo misure e stile.
 - Barra in basso della scansione: i tasti non si spostano mai. Stato e avanzamento stanno in una riga sopra i tasti; «Annulla» prende il posto di «Scansiona». Le opzioni si aprono dentro il riquadro (niente menu di sistema, che ad Andrea stonano).
-- Miniature: clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
+- Opzioni di scansione: si vedono solo «Vetro / Fogli multipli», «Colore / Bianco e nero» e JPG/PDF. Il resto lo decide `ScanSettings.automatic`: A4, 300 DPI dal vetro e 200 dall'alimentatore, qualità 85%, un solo PDF; «Bianco e nero» è in toni di grigio.
+- Pulizia automatica (`PageCleanup`): toglie solo strisce scure ai bordi fino al 6% e schiarisce la carta solo se la riconosce; le foto restano intatte.
+- PDF cercabile: Vision legge le pagine appena arrivano (`PageTextReader`), il testo finisce invisibile sotto l'immagine. I PDF nostri si riconoscono dal creatore `PageExporter.pdfCreator`: in «Da PDF a Word» il loro testo si tratta come riconosciuto, non come formattato.
+- Miniature: freccia tonda sempre visibile = gira di un quarto in senso orario; clic = pagina in grande; spunta in alto a sinistra = entra nel file salvato (le nuove arrivano spuntate); × grande al passaggio del mouse = elimina. Dopo un salvataggio riuscito le pagine salvate spariscono, quelle senza spunta restano.
 - Converti: verso PDF con ImageIO/PDFKit (foto e PDF, anche più insieme) e con la stampa su file di `NSTextView` per i testi letti da `NSAttributedString` (docx, doc, odt, rtf, html, txt, md, tex: coprono anche WordCraft di ArtCraft, che salva in docx). Pages, Numbers e Keynote, più Excel e PowerPoint, si fanno aprire ed esportare all'app Apple con AppleScript via `osascript` (`ExternalConverter`, serve `NSAppleEventsUsageDescription`; l'app si cerca per identificativo nuovo `com.apple.Pages` e vecchio `com.apple.iWork.Pages`); fogli e presentazioni di OpenOffice (ods, odp…) passano da `soffice --headless` se LibreOffice è installato. Se il programma manca l'errore dice quale serve. L'elenco delle estensioni e la scelta della strada stanno in `ConversionFormats` (pacchetto, con test). Più documenti insieme diventano un solo PDF. Da PDF a Word: dalle pagine con testo vero si tengono grassetto, corsivo, dimensione dei caratteri e a capo (`PDFPage.attributedString`, caratteri riportati a Helvetica); dalle pagine scansionate solo il testo (Vision); niente immagini, tabelle, colonne, colori. Scritto in docx da `NSAttributedString`.
 - Cerca: trova solo i documenti salvati dall'app; il testo si legge al salvataggio e finisce in `~/Library/Application Support/MascaMagic/documenti.json`.
 - Niente di tutto questo è provato su un Mac: la CI garantisce solo che compili.

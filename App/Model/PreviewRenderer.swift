@@ -1,7 +1,7 @@
 import CoreGraphics
 import MascaMagicCore
 
-/// Anteprime per lo schermo: pagina decodificata (già ritagliata alle righe valide), ridotta
+/// Anteprime per lo schermo: pagina decodificata (già ritagliata alle righe valide), girata, ridotta, ripulita
 /// e convertita nel modo colore scelto. Il file salvato invece usa la pagina a piena risoluzione.
 enum PreviewRenderer {
     /// Lato lungo massimo dell'anteprima in pixel: basta per uno schermo Retina e tiene bassa la memoria.
@@ -10,7 +10,7 @@ enum PreviewRenderer {
     static func render(_ page: ScannedPage, mode: ColorMode) throws(ScanError) -> CGImage {
         let full = try PageExporter.cgImage(from: page)
         let reduced = downscaled(full) ?? full
-        return try ColorConversion.convert(reduced, to: mode)
+        return try ColorConversion.convert(PageCleanup.cleaned(reduced), to: mode)
     }
 
     /// Riduce l'immagine se supera `maxDimension`; `nil` se non serve o se non riesce.

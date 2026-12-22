@@ -41,6 +41,11 @@ enum ConversionError: Error, LocalizedError, Sendable, Equatable {
 /// Riconoscimento del testo stampato con Vision (italiano e inglese).
 enum TextRecognizer {
     nonisolated static func text(in image: CGImage) -> String {
+        lines(in: image).map(\.text).joined(separator: "\n")
+    }
+
+    /// Righe riconosciute con la loro posizione nella pagina.
+    nonisolated static func lines(in image: CGImage) -> [RecognizedLine] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["it-IT", "en-US"]
@@ -49,11 +54,26 @@ enum TextRecognizer {
         do {
             try handler.perform([request])
         } catch {
-            return ""
+            return []
         }
-        return (request.results ?? [])
-            .compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: "\n")
+        return (request.results ?? []).compactMap { observation in
+            guard let text = observation.topCandidates(1).first?.string else { return nil }
+            let box = observation.boundingBox
+            return RecognizedLine(
+                text: text, x: Double(box.minX), y: Double(box.minY), width: Double(box.width), height: Double(box.height)
+            )
+        }
+    }
+}
+
+/// Legge in secondo piano il testo delle pagine scansionate, una alla volta, per i PDF cercabili.
+actor PageTextReader {
+    func lines(of page: ScannedPage) -> [RecognizedLine] {
+        guard !Task.isCancelled else { return [] }
+        return autoreleasepool {
+            guard let image = try? PageExporter.finishedImage(from: page, mode: .grayscale) else { return [] }
+            return TextRecognizer.lines(in: image)
+        }
     }
 }
 
@@ -296,10 +316,12 @@ enum DocumentConverter {
         guard let document = PDFDocument(url: source), !document.isLocked else {
             throw ConversionError.unreadable(source.lastPathComponent)
         }
+        // Nelle nostre scansioni il testo è quello riconosciuto: le sue misure non sono quelle dell'originale.
+        let isOwnScan = document.documentAttributes?[PDFDocumentAttribute.creatorAttribute] as? String == PageExporter.pdfCreator
         let result = NSMutableAttributedString()
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
-            let text = wordText(of: page)
+            let text = isOwnScan ? plain(TextReflow.paragraphs(from: page.string ?? "")) : wordText(of: page)
             guard text.length > 0 else { continue }
             if result.length > 0 { result.append(plain("\n\n")) }
             result.append(text)

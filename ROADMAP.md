@@ -46,6 +46,13 @@ Tavola approvata da Andrea il 15/12/2026.
 - ⏳ Prova dal vero con una chiave e una serie di domande tipiche.
 - ⏳ Secondo passo: bacchetta che indica il punto sullo schermo, dettatura, riordino di file e cartelle con anteprima e annulla.
 
+## Opzioni di scansione semplici 🔄
+Proposta approvata da Andrea il 21/12/2026.
+- ✅ Tasti «Vetro / Fogli multipli» e «Colore / Bianco e nero»; risoluzione, A4, qualità, pulizia di bordi e livelli automatici e nascosti.
+- ✅ Freccia sulle miniature per girare una pagina; PDF sempre cercabile (riconoscimento del testo sul Mac).
+- ✅ Alimentatore eSCL: fine anticipata, inceppamento a metà e connessione chiusa provati con il server finto.
+- ⏳ Prova di Andrea sulla Brother; la HP si potrà provare solo dopo l'installazione.
+
 ## Sprint 3 — ADF multipagina su tutti i motori, gestione errori ⏳
 - Verifica dal vero del motore ImageCaptureCore (USB e driver ICA).
 - ADF fronte-retro su eSCL.

@@ -50,6 +50,9 @@ final class AppModel {
     /// File dell'ultimo «Salva e invia», da mostrare nel Finder se l'email non parte.
     private(set) var lastSentFiles: [URL] = []
     private let mailComposer = MailComposer()
+    /// Lettura del testo delle pagine, avviata appena arrivano: al salvataggio è di solito già pronta.
+    private let textReader = PageTextReader()
+    private var textTasks: [ScannedPage.ID: Task<[RecognizedLine], Never>] = [:]
 
     // MARK: Altre schermate
 
@@ -94,7 +97,7 @@ final class AppModel {
         let library = DocumentLibrary()
         self.library = library
         self.convert = ConvertModel(library: library)
-        self.settings = preferences.loadSettings()
+        self.settings = preferences.loadSettings().automatic
         self.discovery = UnifiedDiscovery(engines: Self.engines(launch: launch, diagnostics: diagnostics))
         if launch.diagnostics {
             Task { await self.setDiagnostics(true) }
@@ -255,7 +258,8 @@ final class AppModel {
             let caps = try await discovery.capabilities(for: entry).capabilities
             guard selectedEntryID == entry.id else { return }
             capabilities = caps
-            settings = settings.adapted(to: caps)
+            // La risoluzione dipende dalla sorgente e si decide al momento della scansione.
+            settings.source = settings.adapted(to: caps).source
         } catch {
             guard selectedEntryID == entry.id else { return }
             errorMessage = error.localizedDescription
@@ -269,7 +273,7 @@ final class AppModel {
         isScanning = true
         progress = 0
         errorMessage = nil
-        let requested = capabilities.map { settings.adapted(to: $0) } ?? settings
+        let requested = capabilities.map { settings.automatic.adapted(to: $0) } ?? settings.automatic
         scanTask = Task {
             defer {
                 isScanning = false
@@ -324,6 +328,25 @@ final class AppModel {
         checkedPageIDs.insert(page.id)
         selectedPageID = page.id
         renderPreview(of: page)
+        readText(of: page)
+    }
+
+    private func readText(of page: ScannedPage) {
+        textTasks[page.id]?.cancel()
+        textTasks[page.id] = Task(priority: .utility) { [textReader] in await textReader.lines(of: page) }
+    }
+
+    private func forgetText(of id: ScannedPage.ID) {
+        textTasks.removeValue(forKey: id)?.cancel()
+    }
+
+    /// Gira una pagina di un quarto in senso orario, nell'anteprima e nel file che si salverà.
+    func rotatePage(_ id: ScannedPage.ID) {
+        guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
+        pages[index].quarterTurns = (pages[index].quarterTurns + 1) % 4
+        selectedPageID = id
+        renderPreview(of: pages[index])
+        readText(of: pages[index])
     }
 
     /// Numero da mostrare per una pagina: posizione nel documento, partendo da 1.
@@ -334,6 +357,7 @@ final class AppModel {
     func deletePage(_ id: ScannedPage.ID) {
         guard !isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages.remove(at: index)
+        forgetText(of: id)
         previews[id] = nil
         checkedPageIDs.remove(id)
         if selectedPageID == id {
@@ -349,6 +373,7 @@ final class AppModel {
     /// Nuovo documento: toglie tutte le pagine.
     func clearPages() {
         guard !isBusy else { return }
+        for page in pages { forgetText(of: page.id) }
         pages = []
         previews = [:]
         checkedPageIDs = []
@@ -372,7 +397,10 @@ final class AppModel {
     /// Le pagine senza spunta restano dove sono.
     private func removeSaved(_ ids: Set<ScannedPage.ID>) {
         pages.removeAll { ids.contains($0.id) }
-        for id in ids { previews[id] = nil }
+        for id in ids {
+            previews[id] = nil
+            forgetText(of: id)
+        }
         checkedPageIDs.subtract(ids)
         if let current = selectedPageID, ids.contains(current) { selectedPageID = pages.last?.id }
     }
@@ -384,7 +412,8 @@ final class AppModel {
         let generation = previewGeneration
         Task {
             let rendered = await Self.render(page, mode: mode)
-            guard generation == previewGeneration, pages.contains(where: { $0.id == page.id }) else { return }
+            guard generation == previewGeneration,
+                  pages.contains(where: { $0.id == page.id && $0.quarterTurns == page.quarterTurns }) else { return }
             previews[page.id] = rendered?.image
         }
     }
@@ -421,13 +450,20 @@ final class AppModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let snapshot = checkedPages
-        let current = settings
+        let current = settings.automatic
         isSaving = true
         statusMessage = "Salvataggio in corso…"
         Task {
             defer { isSaving = false }
+            var text: [ScannedPage.ID: [RecognizedLine]] = [:]
+            if current.outputFormat == .pdf {
+                for (index, page) in snapshot.enumerated() {
+                    if snapshot.count > 1 { statusMessage = "Salvataggio in corso, pagina \(index + 1) di \(snapshot.count)…" }
+                    text[page.id] = await textTasks[page.id]?.value
+                }
+            }
             do throws(ScanError) {
-                let written = try await Self.export(snapshot, settings: current, to: url)
+                let written = try await Self.export(snapshot, settings: current, text: text, to: url)
                 removeSaved(Set(snapshot.map(\.id)))
                 statusMessage = written.count == 1 ? "Salvato \(written[0].lastPathComponent)" : "Salvati \(written.count) file"
                 logNote("Salvati: " + written.map(\.path).joined(separator: ", "))
@@ -465,10 +501,11 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting(lastSentFiles)
     }
 
-    /// Fuori dal main actor: converte nel modo colore scelto e scrive con `PageExporter`.
-    nonisolated private static func export(_ pages: [ScannedPage], settings: ScanSettings, to url: URL) async throws(ScanError) -> [URL] {
-        let converted = try ColorConversion.convertedPages(pages, to: settings.colorMode)
-        return try PageExporter.write(converted, settings: settings, to: url)
+    /// Fuori dal main actor: ripulisce le pagine, le porta nel modo colore scelto e le scrive con `PageExporter`.
+    nonisolated private static func export(
+        _ pages: [ScannedPage], settings: ScanSettings, text: [ScannedPage.ID: [RecognizedLine]], to url: URL
+    ) async throws(ScanError) -> [URL] {
+        try PageExporter.write(pages, settings: settings, finished: true, text: text, to: url)
     }
 
     private static func fileDate() -> String {

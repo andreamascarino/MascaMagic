@@ -1,9 +1,9 @@
-#if canImport(ImageIO) && canImport(PDFKit) && canImport(AppKit)
+#if canImport(ImageIO) && canImport(AppKit)
 import AppKit
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
-import PDFKit
 import UniformTypeIdentifiers
 
 /// Conversione delle pagine in CGImage e scrittura su disco: JPG con ImageIO, PDF con PDFKit.
@@ -11,12 +11,21 @@ import UniformTypeIdentifiers
 public enum PageExporter {
     /// Crea un CGImage da una pagina, raw o già codificata.
     public static func cgImage(from page: ScannedPage) throws(ScanError) -> CGImage {
-        let image = try decodedImage(from: page)
+        var image = try decodedImage(from: page)
         if let lines = page.validLineCount, lines > 0, lines < image.height,
            let cropped = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: lines)) {
-            return cropped
+            image = cropped
         }
-        return image
+        guard page.quarterTurns % 4 != 0 else { return image }
+        guard let rotated = PageCleanup.rotated(image, quarterTurns: page.quarterTurns) else {
+            throw .io("impossibile ruotare la pagina \(page.index + 1)")
+        }
+        return rotated
+    }
+
+    /// Pagina come la vede l'utente: girata, ripulita (bordi scuri e livelli) e nel modo colore scelto.
+    public static func finishedImage(from page: ScannedPage, mode: ColorMode) throws(ScanError) -> CGImage {
+        try ColorConversion.convert(PageCleanup.cleaned(try cgImage(from: page)), to: mode)
     }
 
     private static func decodedImage(from page: ScannedPage) throws(ScanError) -> CGImage {
@@ -55,64 +64,118 @@ public enum PageExporter {
 
     /// JPG di una pagina, con DPI nei metadati.
     public static func jpegData(for page: ScannedPage, quality: Double) throws(ScanError) -> Data {
-        let image = try cgImage(from: page)
+        try jpegData(for: try cgImage(from: page), resolution: page.resolution, quality: quality)
+    }
+
+    private static func jpegData(for image: CGImage, resolution: Int, quality: Double) throws(ScanError) -> Data {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw .io("impossibile creare il JPG")
         }
         let properties: [CFString: Any] = [
             kCGImageDestinationLossyCompressionQuality: quality,
-            kCGImagePropertyDPIWidth: page.resolution,
-            kCGImagePropertyDPIHeight: page.resolution,
+            kCGImagePropertyDPIWidth: resolution,
+            kCGImagePropertyDPIHeight: resolution,
         ]
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw .io("scrittura JPG non riuscita") }
         return data as Data
     }
 
-    /// PDF con una pagina per scansione, alle dimensioni fisiche reali.
-    public static func pdfDocument(for pages: [ScannedPage], quality: Double) throws(ScanError) -> PDFDocument {
-        let document = PDFDocument()
-        for page in pages {
-            let image = try cgImage(from: page)
-            let dpi = Double(max(page.resolution, 1))
-            let size = NSSize(width: Double(image.width) * 72 / dpi, height: Double(image.height) * 72 / dpi)
-            let nsImage = NSImage(cgImage: image, size: size)
-            let options: [PDFPage.ImageInitializationOption: Any] = [
-                .mediaBox: NSRect(origin: .zero, size: size),
-                .compressionQuality: quality,
-            ]
-            guard let pdfPage = PDFPage(image: nsImage, options: options) else {
-                throw .io("impossibile creare la pagina PDF \(page.index + 1)")
-            }
-            document.insert(pdfPage, at: document.pageCount)
+    /// Firma nei PDF scritti dall'app: il loro testo viene dal riconoscimento, non da un programma di scrittura.
+    public static let pdfCreator = "MascaMagic - scansione"
+
+    /// PDF con una pagina per scansione, alle dimensioni fisiche reali. Il testo riconosciuto finisce
+    /// sotto l'immagine, invisibile: il PDF si può cercare, selezionare e copiare.
+    /// Le pagine si elaborano una alla volta, così molti fogli non riempiono la memoria.
+    private static func pdfData(
+        for pages: [ScannedPage], quality: Double, text: [ScannedPage.ID: [RecognizedLine]],
+        image: (ScannedPage) throws -> CGImage
+    ) throws -> Data {
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data),
+              let context = CGContext(consumer: consumer, mediaBox: nil, [kCGPDFContextCreator: pdfCreator] as CFDictionary) else {
+            throw ScanError.io("impossibile creare il PDF")
         }
-        return document
+        for page in pages {
+            try autoreleasepool {
+                let source = try image(page)
+                let jpeg = try jpegData(for: source, resolution: page.resolution, quality: quality)
+                // Il JPEG passa nel PDF così com'è, senza essere ricompresso.
+                guard let provider = CGDataProvider(data: jpeg as CFData),
+                      let embedded = CGImage(
+                          jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+                      ) else {
+                    throw ScanError.io("impossibile creare la pagina PDF \(page.index + 1)")
+                }
+                let dpi = Double(max(page.resolution, 1))
+                var box = CGRect(x: 0, y: 0, width: Double(source.width) * 72 / dpi, height: Double(source.height) * 72 / dpi)
+                let boxData = NSData(bytes: &box, length: MemoryLayout<CGRect>.size)
+                context.beginPDFPage([kCGPDFContextMediaBox: boxData] as CFDictionary)
+                context.draw(embedded, in: box)
+                for line in text[page.id] ?? [] { drawInvisible(line, in: box, context: context) }
+                context.endPDFPage()
+            }
+        }
+        context.closePDF()
+        return data as Data
+    }
+
+    /// Scrive una riga invisibile larga quanto quella stampata.
+    private static func drawInvisible(_ line: RecognizedLine, in page: CGRect, context: CGContext) {
+        let height = line.height * page.height, width = line.width * page.width
+        guard !line.text.isEmpty, height > 0.5, width > 0.5 else { return }
+        let font = NSFont(name: "Helvetica", size: height * 0.8) ?? NSFont.systemFont(ofSize: height * 0.8)
+        let ctLine = CTLineCreateWithAttributedString(NSAttributedString(string: line.text, attributes: [.font: font]))
+        let natural = CTLineGetTypographicBounds(ctLine, nil, nil, nil)
+        guard natural > 0 else { return }
+        context.saveGState()
+        context.setTextDrawingMode(.invisible)
+        context.translateBy(x: line.x * page.width, y: (line.y + line.height * 0.2) * page.height)
+        context.scaleBy(x: width / natural, y: 1)
+        context.textMatrix = .identity
+        context.textPosition = .zero
+        CTLineDraw(ctLine, context)
+        context.restoreGState()
     }
 
     /// Scrive le pagine secondo le impostazioni e restituisce i file creati.
     /// - JPG: una pagina → `url`; più pagine → `nome-1.jpg`, `nome-2.jpg`, …
     /// - PDF multipagina → un solo file; altrimenti un PDF per pagina con la stessa regola dei nomi.
+    /// - `finished`: ripulisce le pagine e le porta nel modo colore scelto (`finishedImage`).
+    /// - `text`: testo riconosciuto pagina per pagina, per rendere cercabile il PDF.
     @discardableResult
-    public static func write(_ pages: [ScannedPage], settings: ScanSettings, to url: URL) throws(ScanError) -> [URL] {
+    public static func write(
+        _ pages: [ScannedPage], settings: ScanSettings, finished: Bool = false,
+        text: [ScannedPage.ID: [RecognizedLine]] = [:], to url: URL
+    ) throws(ScanError) -> [URL] {
         guard !pages.isEmpty else { throw .io("nessuna pagina da salvare") }
+        func image(_ page: ScannedPage) throws -> CGImage {
+            finished ? try finishedImage(from: page, mode: settings.colorMode) : try cgImage(from: page)
+        }
+        func writePDF(_ pages: [ScannedPage], to target: URL) throws {
+            try pdfData(for: pages, quality: settings.jpegQuality, text: text, image: image).write(to: target, options: .atomic)
+        }
         do {
             switch settings.outputFormat {
             case .jpeg:
                 let targets = destinations(for: url, count: pages.count, ext: "jpg")
                 for (page, target) in zip(pages, targets) {
-                    try jpegData(for: page, quality: settings.jpegQuality).write(to: target, options: .atomic)
+                    try autoreleasepool {
+                        try jpegData(for: image(page), resolution: page.resolution, quality: settings.jpegQuality)
+                            .write(to: target, options: .atomic)
+                    }
                 }
                 return targets
             case .pdf:
                 if settings.multipagePDF || pages.count == 1 {
                     let target = url.pathExtension.lowercased() == "pdf" ? url : url.appendingPathExtension("pdf")
-                    try writePDF(pdfDocument(for: pages, quality: settings.jpegQuality), to: target)
+                    try writePDF(pages, to: target)
                     return [target]
                 }
                 let targets = destinations(for: url, count: pages.count, ext: "pdf")
                 for (page, target) in zip(pages, targets) {
-                    try writePDF(pdfDocument(for: [page], quality: settings.jpegQuality), to: target)
+                    try writePDF([page], to: target)
                 }
                 return targets
             }
@@ -129,10 +192,6 @@ public enum PageExporter {
         let folder = base.deletingLastPathComponent()
         let name = base.lastPathComponent
         return (1...count).map { folder.appendingPathComponent("\(name)-\($0)").appendingPathExtension(ext) }
-    }
-
-    private static func writePDF(_ document: PDFDocument, to url: URL) throws(ScanError) {
-        guard document.write(to: url) else { throw .io("scrittura PDF non riuscita: \(url.lastPathComponent)") }
     }
 }
 #endif
