@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Scansiona — impianto attuale, tasti grandi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#1F1B1A}
+.win{width:1100px;height:720px;box-sizing:border-box;background:#F7F6F4;display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;background:#ECEAE7;border-bottom:1px solid #DAD6D1;font-weight:600;font-size:14px;color:#4A4441}
+.dots{position:absolute;left:16px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#C9C4BE}
+button{font:inherit;color:inherit;cursor:pointer}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h2{margin:0 0 10px;font-size:19px;font-weight:700}
+.card{background:#fff;border:2px solid #E2DDD8;border-radius:18px;overflow:hidden}
+.opt{width:100%;box-sizing:border-box;height:52px;background:#fff;border:0;border-top:1px solid #E2DDD8;display:flex;align-items:center;gap:10px;padding:0 14px 0 20px;font-size:18px;text-align:left}
+.opt:first-child{border-top:0}.opt b{margin-left:auto;font-weight:600}.opt svg{color:#C8372F}
+.seg{margin-left:auto;display:flex;border:2px solid #D5CFC9;border-radius:12px;overflow:hidden}
+.seg button{width:84px;height:38px;border:0;background:#fff;font-size:17px;font-weight:600}.seg .on{background:#C8372F;color:#fff}
+.sheet{background:#fff;border:1px solid #D5CFC9;box-shadow:0 2px 10px rgba(31,27,26,.12);display:flex;flex-direction:column;box-sizing:border-box}
+.sheet i{display:block;height:6px;border-radius:3px;background:#DCD7D2}
+.tw{position:relative}
+.th{background:none;border:3px solid transparent;padding:8px 10px 6px;border-radius:14px;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:6px}
+.th.on{border-color:#C8372F;background:#FDE8E3}
+.ck{position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;box-sizing:border-box;border:2px solid #8A817B;background:#fff;color:#fff;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.on+.ck{background:#C8372F;border-color:#C8372F}
+.x{position:absolute;right:-12px;top:-12px;width:40px;height:40px;border-radius:50%;border:3px solid #fff;background:#1F1B1A;color:#fff;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 2px 8px rgba(31,27,26,.3)}
+.back,.sec,.pri{height:60px;border-radius:18px;font-size:21px;font-weight:700;display:inline-flex;align-items:center;gap:12px;padding:0 28px}
+.back,.sec{background:#fff;border:2px solid #D5CFC9}.back{padding:0 24px 0 14px;font-weight:600}
+.pri{background:#C8372F;color:#fff;border:0}
+.link{background:none;border:0;font-size:17px;font-weight:600;color:#4A4441;text-decoration:underline;height:44px;padding:0 8px}
+</style></helmet>
+<div class="win">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>MascaScan</div>
+  <div style="flex:1;min-height:0;display:flex">
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;background:#ECEAE7">
+      <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center">
+        <div class="sheet" role="img" aria-label="Anteprima della pagina 2" style="width:262px;height:370px;padding:32px 28px;gap:15px">
+          <i style="width:55%;height:11px;background:#B9B1AA"></i><i></i><i style="width:92%"></i><i style="width:80%"></i><i style="margin-top:12px"></i><i style="width:88%"></i><i style="width:95%"></i><i style="width:60%"></i><i style="margin-top:12px;width:90%"></i><i></i><i style="width:72%"></i>
+        </div>
+      </div>
+      <div style="height:158px;flex:none;box-sizing:border-box;border-top:1px solid #DAD6D1;display:flex;align-items:center;gap:14px;padding:0 28px">
+        <div class="tw"><button class="th on" aria-pressed="true"><span class="sheet" style="width:62px;height:88px;padding:10px 8px;gap:7px" aria-hidden="true"><i style="width:70%"></i><i></i><i style="width:85%"></i><i style="width:60%"></i></span>Pagina 1</button><span class="ck" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" width="16" height="16" style="stroke-width:3.2"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="tw"><button class="th on" aria-pressed="true"><span class="sheet" style="width:62px;height:88px;padding:10px 8px;gap:7px" aria-hidden="true"><i style="width:55%"></i><i></i><i style="width:75%"></i><i></i></span>Pagina 2</button><span class="ck" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" width="16" height="16" style="stroke-width:3.2"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><button class="x" aria-label="Elimina pagina 2"><svg class="i" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style="stroke-width:2.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="tw"><button class="th" aria-pressed="false"><span class="sheet" style="width:62px;height:88px;padding:10px 8px;gap:7px" aria-hidden="true"><i></i><i style="width:65%"></i><i style="width:90%"></i><i style="width:50%"></i></span>Pagina 3</button><span class="ck" aria-hidden="true"></span></div>
+        <button class="link" style="margin-left:auto">Seleziona tutte</button>
+      </div>
+    </div>
+    <div style="width:384px;flex:none;box-sizing:border-box;border-left:1px solid #DAD6D1;padding:22px 26px;display:flex;flex-direction:column;gap:20px">
+      <div>
+        <h2>Scanner</h2>
+        <div class="card" style="height:56px;display:flex;align-items:center;gap:12px;padding:0 20px"><span aria-hidden="true" style="width:14px;height:14px;border-radius:50%;background:#2E8B57;flex:none"></span><span style="font-size:18px;font-weight:600">Brother MFC-9140CDN</span></div>
+      </div>
+      <div>
+        <h2>Scansione</h2>
+        <div class="card">
+          <button class="opt">Sorgente<b>Alimentatore</b><svg class="i" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
+          <button class="opt">Colore<b>Colori</b><svg class="i" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
+          <button class="opt">Risoluzione<b>300 DPI</b><svg class="i" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
+          <button class="opt">Formato carta<b>A4</b><svg class="i" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
+        </div>
+      </div>
+      <div>
+        <h2>File</h2>
+        <div class="card">
+          <div class="opt">Formato<span class="seg"><button>JPG</button><button class="on" aria-pressed="true">PDF</button></span></div>
+          <div class="opt"><label for="q">Qualità 85%</label><input id="q" type="range" min="0" max="100" value="85" style="margin-left:auto;width:170px;height:28px;accent-color:#C8372F"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="height:100px;flex:none;box-sizing:border-box;border-top:1px solid #DAD6D1;background:#fff;display:flex;align-items:center;gap:16px;padding:0 28px">
+    <button class="back"><svg class="i" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Inizio</button>
+    <span style="font-size:17px;line-height:1.35;color:#5C5450;margin-right:auto;padding-left:8px">3 pagine, 2 selezionate<br>Diventano un solo PDF</span>
+    <button class="sec"><svg class="i" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M3 12h18"/></svg>Scansiona</button>
+    <button class="pri"><svg class="i" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" style="stroke-width:2"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>Salva</button>
+    <button class="sec"><svg class="i" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>Salva e invia</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

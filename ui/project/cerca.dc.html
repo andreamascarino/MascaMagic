@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Cerca un documento</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#1F1B1A}
+.win{width:960px;height:620px;box-sizing:border-box;background:#F7F6F4;display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;background:#ECEAE7;border-bottom:1px solid #DAD6D1;font-weight:600;font-size:14px;color:#4A4441}
+.dots{position:absolute;left:16px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#C9C4BE}
+.main{flex:1;min-height:0;padding:22px 40px;display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.01em}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.back{height:48px;padding:0 18px 0 10px;border-radius:14px;border:2px solid #D5CFC9;background:#fff;font-size:18px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.field{flex:1;height:72px;box-sizing:border-box;border:3px solid #C8372F;border-radius:20px;background:#fff;display:flex;align-items:center;gap:14px;padding:0 20px;color:#5C5450}
+.field input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:26px;color:#1F1B1A}
+.pri{background:#C8372F;color:#fff;border:0;border-radius:20px;font-size:26px;font-weight:700;height:72px;padding:0 36px}
+.chip{height:48px;padding:0 20px;border-radius:24px;border:2px solid #D5CFC9;background:#fff;font-size:18px;font-weight:600}
+.res{height:82px;box-sizing:border-box;background:#fff;border:2px solid #E2DDD8;border-radius:18px;display:flex;align-items:center;gap:18px;padding:0 14px 0 20px}
+.res b{display:block;font-size:21px}.res span span{font-size:16px;color:#5C5450}
+.doc{flex:none;width:42px;height:54px;border-radius:6px;background:#FDE8E3;color:#C8372F;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.sec{margin-left:auto;background:#fff;border:2px solid #D5CFC9;border-radius:14px;font-size:20px;font-weight:600;height:54px;padding:0 28px}
+</style></helmet>
+<div class="win">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>MascaScan</div>
+  <div class="main">
+    <div style="display:flex;align-items:center;gap:18px">
+      <button class="back"><svg class="i" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Inizio</button>
+      <h1><label for="q">Che documento cerchi?</label></h1>
+    </div>
+    <div style="display:flex;gap:14px">
+      <div class="field"><svg class="i" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" style="stroke-width:2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="q" type="text" value="bolletta della luce"></div>
+      <button class="pri">Cerca</button>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span style="font-size:16px;color:#5C5450;margin-right:4px">Oppure scegli:</span>
+      <button class="chip">Bollette</button><button class="chip">Ricevute</button><button class="chip">Banca</button><button class="chip">Questo mese</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="res"><span class="doc" aria-hidden="true">PDF</span><span><b>Bolletta luce novembre</b><span>Scansionato il 28 novembre · 2 pagine</span></span><button class="sec">Apri</button></div>
+      <div class="res"><span class="doc" aria-hidden="true">PDF</span><span><b>Bolletta luce settembre</b><span>Scansionato il 30 settembre · 2 pagine</span></span><button class="sec">Apri</button></div>
+      <div class="res"><span class="doc" aria-hidden="true">PDF</span><span><b>Contratto fornitura luce</b><span>Convertito il 4 marzo · 6 pagine</span></span><button class="sec">Apri</button></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

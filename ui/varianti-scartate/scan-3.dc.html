@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Scansiona 3 — salvato</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#1F1B1A}
+.win{width:960px;height:620px;box-sizing:border-box;background:#F7F6F4;display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;background:#ECEAE7;border-bottom:1px solid #DAD6D1;font-weight:600;font-size:14px;color:#4A4441}
+.dots{position:absolute;left:16px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#C9C4BE}
+.main{flex:1;min-height:0;padding:22px 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+h1{margin:0;font-size:34px;font-weight:700;letter-spacing:-.01em}
+.sub{margin:0;font-size:19px;line-height:1.4;color:#5C5450;text-align:center}
+button{font:inherit;color:inherit;cursor:pointer}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pri{background:#C8372F;color:#fff;border:0;border-radius:20px;font-size:26px;font-weight:700;height:78px;display:flex;align-items:center;justify-content:center;gap:14px}
+.sec{background:#fff;border:2px solid #D5CFC9;border-radius:18px;font-size:21px;font-weight:600;height:70px;display:flex;align-items:center;justify-content:center;gap:14px}
+</style></helmet>
+<div class="win">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>MascaScan</div>
+  <div class="main">
+    <span aria-hidden="true" style="width:92px;height:92px;border-radius:50%;background:#DDF0E4;color:#1F6B42;display:flex;align-items:center;justify-content:center;margin-bottom:6px"><svg class="i" viewBox="0 0 24 24" width="56" height="56" style="stroke-width:2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+    <h1>Documento salvato</h1>
+    <p class="sub"><b style="color:#1F1B1A">Scansione 15 dicembre.pdf</b><br>Lo trovi nella cartella Documenti, dentro Scansioni.</p>
+    <div style="width:440px;display:flex;flex-direction:column;gap:14px;margin-top:18px">
+      <button class="pri">Ho finito</button>
+      <button class="sec"><svg class="i" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M3 12h18"/></svg>Fai un'altra scansione</button>
+      <button class="sec"><svg class="i" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Fammi vedere dov'è</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

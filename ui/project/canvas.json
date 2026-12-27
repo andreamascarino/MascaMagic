@@ -1,0 +1,18 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-15T13:55:00Z"},
+  "title": "MascaScan — nuova interfaccia con tasti grandi",
+  "launch": {"view": "canvas"},
+  "boards": {
+    "home-a.dc.html": {"x": 0, "y": 0, "w": 960, "h": 620, "title": "Inizio — tre tasti affiancati"},
+    "scansione.dc.html": {"x": 1040, "y": 0, "w": 1100, "h": 720, "title": "Scansiona — impianto attuale, tasti grandi"},
+    "converti.dc.html": {"x": 2220, "y": 0, "w": 960, "h": 620, "title": "Converti"},
+    "cerca.dc.html": {"x": 3260, "y": 0, "w": 960, "h": 620, "title": "Cerca un documento"}
+  },
+  "order": ["home-a.dc.html", "scansione.dc.html", "converti.dc.html", "cerca.dc.html"],
+  "notes": {
+    "t1": {"x": 0, "y": -260, "text": "Direzione scelta: inizio a tre tasti, scansione di sempre con tasti grandi", "kind": "title1", "maxW": 4220},
+    "n1": {"x": 1040, "y": 800, "w": 560, "size": "l", "fill": "orange", "text": "Miniature delle pagine\n\n• Passando sopra una miniatura compare una X grande per cancellarla (qui su Pagina 2).\n• Un clic sulla miniatura la seleziona o la toglie: le pagine con la spunta finiscono insieme in un solo PDF.\n• Dopo Salva o Salva e invia le pagine salvate spariscono, così la scansione successiva parte pulita. Quelle non selezionate restano."}
+  },
+  "designSystems": []
+}

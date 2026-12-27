@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Scansiona 2 — pagine pronte</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#1F1B1A}
+.win{width:960px;height:620px;box-sizing:border-box;background:#F7F6F4;display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;background:#ECEAE7;border-bottom:1px solid #DAD6D1;font-weight:600;font-size:14px;color:#4A4441}
+.dots{position:absolute;left:16px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#C9C4BE}
+.main{flex:1;min-height:0;padding:22px 40px;display:flex;flex-direction:column;gap:18px}
+h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.back{height:48px;padding:0 18px 0 10px;border-radius:14px;border:2px solid #D5CFC9;background:#fff;font-size:18px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.pri{background:#C8372F;color:#fff;border:0;border-radius:20px;font-size:28px;font-weight:700;height:84px;display:flex;align-items:center;gap:16px;padding:0 26px}
+.sec{background:#fff;border:2px solid #D5CFC9;border-radius:18px;font-size:21px;font-weight:600;height:70px;display:flex;align-items:center;gap:16px;padding:0 24px;text-align:left}
+.link{background:none;border:0;font-size:17px;font-weight:600;color:#5C5450;text-decoration:underline;height:44px}
+.sheet{background:#fff;border:1px solid #D5CFC9;box-shadow:0 2px 10px rgba(31,27,26,.12);display:flex;flex-direction:column;box-sizing:border-box}
+.sheet i{display:block;height:6px;border-radius:3px;background:#DCD7D2}
+.th{background:none;border:0;padding:6px;border-radius:12px;font-size:15px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:6px}
+.th.on{outline:3px solid #C8372F;background:#FDE8E3}
+</style></helmet>
+<div class="win">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>MascaScan</div>
+  <div class="main">
+    <div style="display:flex;align-items:center;gap:18px">
+      <button class="back"><svg class="i" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Inizio</button>
+      <h1>2 pagine pronte</h1>
+    </div>
+    <div style="flex:1;display:flex;gap:28px;min-height:0">
+      <div style="flex:1;display:flex;gap:18px;justify-content:center;align-items:flex-start;background:#ECEAE7;border-radius:20px;padding:18px">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button class="th"><span class="sheet" style="width:62px;height:88px;padding:10px 8px;gap:7px" aria-hidden="true"><i style="width:70%"></i><i></i><i style="width:85%"></i><i style="width:60%"></i></span>Pagina 1</button>
+          <button class="th on" aria-pressed="true"><span class="sheet" style="width:62px;height:88px;padding:10px 8px;gap:7px" aria-hidden="true"><i style="width:55%"></i><i></i><i style="width:75%"></i><i></i></span>Pagina 2</button>
+        </div>
+        <div class="sheet" role="img" aria-label="Anteprima della pagina 2" style="width:286px;height:404px;padding:34px 30px;gap:16px">
+          <i style="width:55%;height:12px;background:#B9B1AA"></i><i></i><i style="width:92%"></i><i style="width:80%"></i><i style="margin-top:14px"></i><i style="width:88%"></i><i style="width:95%"></i><i style="width:60%"></i><i style="margin-top:14px;width:90%"></i><i></i><i style="width:72%"></i>
+        </div>
+      </div>
+      <div style="width:360px;display:flex;flex-direction:column;gap:14px">
+        <button class="pri"><svg class="i" viewBox="0 0 24 24" width="36" height="36" aria-hidden="true" style="stroke-width:2"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></svg>Salva</button>
+        <button class="sec"><svg class="i" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>Salva e invia per email</button>
+        <button class="sec"><svg class="i" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Aggiungi un'altra pagina</button>
+        <p style="margin:auto 0 0;font-size:16px;line-height:1.4;color:#5C5450">Le pagine vengono salvate insieme in un solo PDF.</p>
+        <button class="link" style="align-self:flex-start">Butta via e ricomincia</button>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

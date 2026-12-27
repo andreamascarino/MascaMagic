@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Inizio A — tre tasti affiancati</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#1F1B1A}
+.win{width:960px;height:620px;box-sizing:border-box;background:#F7F6F4;display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;background:#ECEAE7;border-bottom:1px solid #DAD6D1;font-weight:600;font-size:14px;color:#4A4441}
+.dots{position:absolute;left:16px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#C9C4BE}
+.main{flex:1;min-height:0;padding:26px 40px;display:flex;flex-direction:column;gap:22px}
+h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.01em}
+.sub{margin:0;font-size:18px;line-height:1.4;color:#5C5450}
+button{font:inherit;color:inherit;cursor:pointer}
+.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic{flex:none;width:84px;height:84px;border-radius:22px;background:#FDE8E3;color:#C8372F;display:flex;align-items:center;justify-content:center}
+.tile{background:#fff;border:2px solid #E2DDD8;border-radius:22px;text-align:left;padding:28px;display:flex;flex-direction:column;gap:10px}
+.tile b{font-size:28px;margin-top:10px}
+.sec{background:#fff;border:2px solid #D5CFC9;border-radius:14px;font-size:18px;font-weight:600;height:48px;padding:0 20px}
+.status{font-size:16px;color:#5C5450;display:flex;align-items:center;gap:10px}.dot{width:12px;height:12px;border-radius:50%;background:#2E8B57}
+</style></helmet>
+<div class="win">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>MascaScan</div>
+  <div class="main">
+    <div style="display:flex;align-items:center;gap:18px">
+      <svg viewBox="100 100 824 824" width="60" height="60" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7A59"/><stop offset="1" stop-color="#E0413A"/></linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/><rect x="290" y="260" width="444" height="510" rx="36" fill="#fff"/><rect x="350" y="331" width="250" height="30" rx="15" fill="#FFD3C7"/><rect x="350" y="388" width="324" height="30" rx="15" fill="#FFD3C7"/><rect x="350" y="566" width="300" height="30" rx="15" fill="#FFD3C7"/><rect x="350" y="622" width="250" height="30" rx="15" fill="#FFD3C7"/><rect x="200" y="483" width="624" height="24" rx="12" fill="#FFC94D"/></svg>
+      <div><h1>Cosa vuoi fare?</h1><p class="sub">Scegli uno dei tre tasti.</p></div>
+    </div>
+    <div style="flex:1;display:flex;gap:20px;min-height:0">
+      <button class="tile" style="flex:1">
+        <span class="ic"><svg class="i" viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M3 12h18"/></svg></span>
+        <b>Scansiona</b>
+        <span class="sub">Metti un foglio nello scanner e fanne una copia sul computer.</span>
+      </button>
+      <button class="tile" style="flex:1">
+        <span class="ic"><svg class="i" viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/><path d="M9 14h6m-2.5-2.5L15 14l-2.5 2.5"/></svg></span>
+        <b>Converti</b>
+        <span class="sub">Trasforma un documento in PDF, oppure un PDF in testo da modificare.</span>
+      </button>
+      <button class="tile" style="flex:1">
+        <span class="ic"><svg class="i" viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>
+        <b>Cerca</b>
+        <span class="sub">Ritrova un documento scrivendo di cosa parla.</span>
+      </button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <span class="status"><span class="dot" aria-hidden="true"></span>Scanner pronto: Brother MFC-9140CDN</span>
+      <button class="sec">Impostazioni</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
