@@ -1,5 +1,23 @@
 # MascaMagic — Roadmap
 
+| # | Sprint | Stato | Chiuso quando | Note |
+|---|---|---|---|---|
+| 0 | Bootstrap e coordinatore | fatto | 11/12/2026 | |
+| 1 | Motore Brother nativo e interfaccia completa | fatto | 11/12/2026 | PR 1 e 2, provato sulla MFC-9140CDN. «Salva e invia» aggiunto subito dopo (PR 4) |
+| 2 | Motore eSCL e ripiego ImageCaptureCore | fatto | 11/12/2026 | PR 5. Chiuso il codice, provato solo con il server finto: la prova sulla HP passa allo Sprint 4 |
+| 3 | ADF multipagina su tutti i motori, gestione errori | da fare | | ADF già provato su Brother; mancano fronte-retro eSCL, ImageCaptureCore dal vero, messaggi sui casi reali |
+| 4 | Collaudo e DMG finale | da fare | | DMG universale 0.2.0-43 già costruito il 22/12/2026; manca il collaudo su HP e Apple Silicon |
+| 5 | Interfaccia a tasti grandi | fatto | 15/12/2026 | PR 6 |
+| 6 | Il Cappello, assistente per i dubbi sul Mac | fatto | 22/12/2026 | PR 10; il secondo passo è la riga 11 |
+| 7 | Opzioni di scansione semplici | fatto | 22/12/2026 | PR 11 |
+| 8 | Release pubblica 0.1.0 e guida di installazione | fatto | 15/12/2026 | PR 7 |
+| 9 | Nome MascaMagic e nuova icona | fatto | 16/12/2026 | PR 8; la prima icona era la PR 3 |
+| 10 | Converti: Pages, Office e OpenOffice | fatto | 22/12/2026 | PR 9; nessun esito di prova sulle singole conversioni |
+| 11 | Assistente, secondo passo | da fare | | Bacchetta che indica il punto sullo schermo, riordino di file con anteprima e annulla |
+
+Stato al 27/12/2026: progetto a riposo, nessuno sprint in corso. Per riprendere: [brain/operativo/ripresa.md](brain/operativo/ripresa.md).
+Il testo qui sotto è quello precedente alla consegna; se i segni di stato non coincidono, vale la tabella.
+
 Stato: ✅ chiuso · 🔄 in corso · ⏳ da fare
 
 ## Sprint 0 — Bootstrap e coordinatore ✅
